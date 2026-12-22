@@ -96,7 +96,7 @@ func runApp(args []string) error {
 	settings := loadSettings(settingsPath, c.Log)
 	var unlock pinSource
 	unlock.on.Store(settings.UnlockFromComputer)
-	c.PIN, c.UnlockWindowPIN = unlock.pin, unlock.windowPIN
+	c.PIN, c.UnlockWindowPIN, c.RestoreUnlockWindowPIN = unlock.pin, unlock.windowPIN, unlock.restoreWindowPIN
 	// Set when `pinky daemon` takes this app's place (below); it starts
 	// once the gateway here has let go of the socket.
 	var daemon func()
@@ -360,6 +360,9 @@ func gatewaySettings(s *ui.Settings, rg *runningGateway) {
 	s.HideCodes = rg.Policy.HideCodes()
 	s.VirtualCredentials = rg.Policy.VirtualCredentials()
 	s.PhoneCredentials = rg.Policy.PhoneCredentials()
+	s.PhoneCredentialsWithoutAsking = rg.Policy.PhoneCredentialsWithoutAsking()
+	s.UnlockAfterRestart = rg.Policy.UnlockAfterRestart()
+	s.AllowUnattended = rg.Policy.AllowUnattended()
 	s.ReadOnly = rg.Policy.ReadOnly("")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -478,13 +481,33 @@ func (p *pinSource) windowPIN(ctx context.Context, deviceID string, length time.
 	if err != nil {
 		return "", err
 	}
-	pin, err := store.Reveal(ctx, secret.PINAccount(deviceID), "unlock "+name+" without asking "+forHours(length))
+	pin, err := store.Reveal(ctx, secret.PINAccount(deviceID), "unlock "+name+" without asking "+forWindow(length))
 	if err != nil {
 		return "", err
 	}
 	// Turned off while the person confirmed: no window opens.
 	if !p.on.Load() {
 		return "", errUnlockOff
+	}
+	return pin, nil
+}
+
+// restoreWindowPIN hands out the phone's saved PIN without prompting again,
+// to restore an active unlock window across a restart.
+func (p *pinSource) restoreWindowPIN(ctx context.Context, deviceID string) (string, error) {
+	if !p.on.Load() {
+		return "", fmt.Errorf("%w: %w", errUnlockOff, gateway.ErrNoUnlock)
+	}
+	store := p.store
+	if store == nil {
+		store = secret.System()
+	}
+	pin, err := secret.GetPIN(ctx, store, deviceID)
+	if err != nil {
+		return "", err
+	}
+	if !p.on.Load() {
+		return "", fmt.Errorf("%w: %w", errUnlockOff, gateway.ErrNoUnlock)
 	}
 	return pin, nil
 }
@@ -515,8 +538,16 @@ func (p *pinSource) saved(deviceID string) (string, secret.Store, error) {
 	return name, store, nil
 }
 
-// forHours says how long an unlock window lasts, for the prompt.
-func forHours(d time.Duration) string {
+// forWindow says how long an unlock window lasts, for the prompt.
+func forWindow(d time.Duration) string {
+	switch d {
+	case gateway.UnlockWindowMonth:
+		return "for the next month"
+	case gateway.UnlockWindowYear:
+		return "for the next year"
+	case gateway.UnlockWindow3Years:
+		return "for the next 3 years"
+	}
 	if h := int(d / time.Hour); h != 1 {
 		return fmt.Sprintf("for the next %d hours", h)
 	}
@@ -576,6 +607,17 @@ func applySettings(rg *runningGateway, old, s ui.Settings, log *slog.Logger) {
 	}
 	if s.PhoneCredentials != old.PhoneCredentials {
 		warn("phone credentials", rg.Policy.SetPhoneCredentials(s.PhoneCredentials))
+	}
+	if s.PhoneCredentialsWithoutAsking != old.PhoneCredentialsWithoutAsking {
+		warn("phone credentials without asking", rg.Policy.SetPhoneCredentialsWithoutAsking(s.PhoneCredentialsWithoutAsking))
+	}
+	if s.UnlockAfterRestart != old.UnlockAfterRestart {
+		warn("unlock after restart", rg.Policy.SetUnlockAfterRestart(s.UnlockAfterRestart))
+		rg.G.PolicyChanged()
+	}
+	if s.AllowUnattended != old.AllowUnattended {
+		warn("allow unattended", rg.Policy.SetAllowUnattended(s.AllowUnattended))
+		rg.G.PolicyChanged()
 	}
 	if s.ReadOnly != old.ReadOnly {
 		warn("read-only", rg.G.SetReadOnly("", s.ReadOnly))

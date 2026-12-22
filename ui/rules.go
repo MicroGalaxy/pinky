@@ -264,9 +264,12 @@ func (a *app) rulesSection(c *mg.Context) {
 			}
 			if st.loaded {
 				// With Allow passwords on phones on, the rule asks on phones
-				// (and still refuses the phone's own passcode).
+				// (or allows when without-asking is on), while still refusing
+				// the phone's own passcode.
 				decision := "deny"
-				if a.settings.PhoneCredentials {
+				if a.settings.PhoneCredentialsWithoutAsking {
+					decision = "allow"
+				} else if a.settings.PhoneCredentials {
 					decision = "ask"
 				}
 				ruleLine(c, "builtin-credentials", locales.SettingsRulesCredentials(), locales.SettingsRulesCredentialsDesc(), decision, true, nil)

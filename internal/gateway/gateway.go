@@ -83,6 +83,10 @@ type Options struct {
 	// for the gateway to keep in memory while the window is open
 	// (unlockwindow.go). Nil means no unlock windows.
 	UnlockWindowPIN func(ctx context.Context, deviceID string, length time.Duration) (string, error)
+	// RestoreUnlockWindowPIN returns a phone's saved PIN without asking
+	// again, to restore an active unlock window saved in DataDir across a
+	// restart (unlockwindow.go). Nil does not restore saved windows.
+	RestoreUnlockWindowPIN func(ctx context.Context, deviceID string) (string, error)
 
 	// Pinky's traffic capture (capture.go). TrafficPort is the proxy's
 	// port, default TrafficPort; TrafficSetupPort the port of its setup
@@ -305,6 +309,7 @@ func New(o Options) (*Gateway, error) {
 		OnExpire: g.approvalExpired,
 	})
 	g.rec = newRecorder(g.log)
+	g.loadUnlockWindows()
 	g.initCapture()
 	g.ctx, g.cancel = context.WithCancel(context.Background())
 
@@ -340,7 +345,7 @@ func (g *Gateway) Close() error {
 	}
 	g.mu.Lock()
 	g.endKeptLocked(outcomeGatewayStopped, false)
-	g.endWindowsLocked("Pinky stopped")
+	g.stopWindowsLocked("Pinky stopped")
 	g.mu.Unlock()
 	// The proxy stops and the phones' proxy settings go back, while the
 	// providers still reach the phones.
@@ -661,6 +666,9 @@ func (g *Gateway) updateDevice(p driver.Provider, info driver.Info) *device {
 	if !ok {
 		d = newDevice(p, info)
 		g.devices[info.ID] = d
+		if w := g.windows[info.ID]; w != nil && w.dev == nil {
+			w.dev = d
+		}
 	}
 	resumed := g.paused[info.ID] && g.pausedListedLocked(d, info)
 	old := d.info

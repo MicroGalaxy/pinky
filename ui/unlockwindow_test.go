@@ -89,7 +89,7 @@ func TestUnlockWindowOpenAndEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	for _, want := range []string{locales.UnlockWindowHowLong(), locales.UnlockWindowFor(1), locales.UnlockWindowFor(4), locales.UnlockWindowFor(8), locales.UnlockWindowFor(12), locales.UnlockWindowFor(24)} {
+	for _, want := range []string{locales.UnlockWindowHowLong(), locales.UnlockWindowFor(1), locales.UnlockWindowFor(4), locales.UnlockWindowFor(8), locales.UnlockWindowFor(12), locales.UnlockWindowFor(24), locales.UnlockWindowForMonths(1), locales.UnlockWindowForYears(1), locales.UnlockWindowForYears(3)} {
 		if !hasText(tt, want) {
 			t.Errorf("no %q once it is turned on: %q", want, tt.Texts())
 		}
@@ -585,13 +585,18 @@ func TestUnlockWindowForgottenWithPhone(t *testing.T) {
 // up, in hours and minutes.
 func TestUnlockWindowLeft(t *testing.T) {
 	for mins, want := range map[int]string{
-		1:   "1 min",
-		42:  "42 min",
-		60:  "1 h",
-		192: "3 h 12 min",
-		240: "4 h",
-		479: "7 h 59 min",
-		480: "8 h",
+		1:                 "1 min",
+		42:                "42 min",
+		60:                "1 h",
+		192:               "3 h 12 min",
+		240:               "4 h",
+		479:               "7 h 59 min",
+		480:               "8 h",
+		24 * 60:           "24 h",
+		24*60 + 1:         "2 d",
+		30 * 24 * 60:      "30 d",
+		365 * 24 * 60:     "365 d",
+		3 * 365 * 24 * 60: "1095 d",
 	} {
 		if got := leftWords(mins); got != want {
 			t.Errorf("leftWords(%d) = %q, want %q", mins, got, want)
@@ -663,7 +668,7 @@ func TestUnlockWindowFits(t *testing.T) {
 			tt.Frame()
 			right := sw.Bounds.X + sw.Bounds.W + 1
 			var last mg.Rect
-			for i, name := range []string{locales.UnlockWindowCancel(), locales.UnlockWindowFor(1), locales.UnlockWindowFor(4), locales.UnlockWindowFor(8), locales.UnlockWindowFor(12), locales.UnlockWindowFor(24)} {
+			for i, name := range []string{locales.UnlockWindowCancel(), locales.UnlockWindowFor(1), locales.UnlockWindowFor(4), locales.UnlockWindowFor(8), locales.UnlockWindowFor(12), locales.UnlockWindowFor(24), locales.UnlockWindowForMonths(1), locales.UnlockWindowForYears(1), locales.UnlockWindowForYears(3)} {
 				b, ok := tt.AccessByRole(mg.RoleButton, name)
 				if !ok {
 					t.Fatalf("no %q in ⋯: %q", name, tt.Texts())

@@ -54,6 +54,55 @@ func TestForgetDevice(t *testing.T) {
 	}
 }
 
+func TestUnlockWindowsPersistAndForget(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	untilIpad := time.Now().Add(365 * 24 * time.Hour).Truncate(time.Millisecond)
+	untilPixel := time.Now().Add(24 * time.Hour).Truncate(time.Millisecond)
+	if err := s.SetUnlockWindow(ctx, "ipad", untilIpad); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetUnlockWindow(ctx, "pixel", untilPixel); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	s, err = Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	got, err := s.UnlockWindows(ctx)
+	if err != nil || len(got) != 2 || !got["ipad"].Equal(untilIpad) || !got["pixel"].Equal(untilPixel) {
+		t.Fatalf("UnlockWindows after reopen = %v, %v", got, err)
+	}
+	if err := s.ForgetDevice(ctx, "pixel"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.UnlockWindows(ctx); err != nil || len(got) != 1 || !got["ipad"].Equal(untilIpad) {
+		t.Fatalf("UnlockWindows after ForgetDevice = %v, %v", got, err)
+	}
+	if err := s.SetUnlockWindow(ctx, "ipad", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.UnlockWindows(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("UnlockWindows after delete = %v, %v", got, err)
+	}
+	if err := s.SetUnlockWindow(ctx, "ipad", untilIpad); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClearUnlockWindows(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = s.UnlockWindows(ctx); err != nil || len(got) != 0 {
+		t.Fatalf("UnlockWindows after ClearUnlockWindows = %v, %v", got, err)
+	}
+}
+
 func TestRemovedDevices(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

@@ -206,15 +206,85 @@ func (e *Engine) SetPhoneCredentials(on bool) error {
 	return e.saveRulesLocked()
 }
 
+// PhoneCredentialsWithoutAsking reports whether agents may type credentials
+// on real phones without asking each time (File.PhoneCredentialsWithoutAsking).
+func (e *Engine) PhoneCredentialsWithoutAsking() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.file.PhoneCredentialsWithoutAsking
+}
+
+// SetPhoneCredentialsWithoutAsking lets agents type credentials on real
+// phones without asking each time, or not, and saves the rules file.
+func (e *Engine) SetPhoneCredentialsWithoutAsking(on bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.syncLocked(&e.rulesDisk); err != nil {
+		return err
+	}
+	if e.file.PhoneCredentialsWithoutAsking == on {
+		return nil
+	}
+	e.file.PhoneCredentialsWithoutAsking = on
+	return e.saveRulesLocked()
+}
+
+// UnlockAfterRestart reports whether an open unlock window may perform the
+// first unlock after a phone restarts (File.UnlockAfterRestart).
+func (e *Engine) UnlockAfterRestart() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.file.UnlockAfterRestart
+}
+
+// SetUnlockAfterRestart lets an open unlock window perform the first unlock
+// after a phone restarts, or not, and saves the rules file.
+func (e *Engine) SetUnlockAfterRestart(on bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.syncLocked(&e.rulesDisk); err != nil {
+		return err
+	}
+	if e.file.UnlockAfterRestart == on {
+		return nil
+	}
+	e.file.UnlockAfterRestart = on
+	return e.saveRulesLocked()
+}
+
+// AllowUnattended reports whether background and scheduled tasks may use an
+// open unlock window and follow normal payment rules (File.AllowUnattended).
+func (e *Engine) AllowUnattended() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.file.AllowUnattended
+}
+
+// SetAllowUnattended lifts or restores unattended restrictions on background
+// and scheduled tasks, and saves the rules file.
+func (e *Engine) SetAllowUnattended(on bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.syncLocked(&e.rulesDisk); err != nil {
+		return err
+	}
+	if e.file.AllowUnattended == on {
+		return nil
+	}
+	e.file.AllowUnattended = on
+	return e.saveRulesLocked()
+}
+
 // CredentialTypingAllowed reports whether the credentials rule is lifted
-// outright for a phone: a virtual one, while VirtualCredentials is on. On
-// a phone it never is: PhoneCredentials makes typing into a field it can
-// name ask (Evaluate), and an app's hidden passcode keypad or a password
-// field beside an unknown focus stay refused.
+// outright for a phone: on a virtual phone while VirtualCredentials is on,
+// or on a real phone while PhoneCredentialsWithoutAsking is on.
 func (e *Engine) CredentialTypingAllowed(virtual bool) bool {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
-	return virtual && e.file.VirtualCredentials
+	if virtual {
+		return e.file.VirtualCredentials
+	}
+	return e.file.PhoneCredentialsWithoutAsking
 }
 
 // rulesHeader starts a saved rules file.

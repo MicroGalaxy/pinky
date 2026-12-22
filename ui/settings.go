@@ -314,7 +314,10 @@ func (a *app) settingsSafety(c *mg.Context) {
 		a.offWhile(c, rulesYAML).Children(func() {
 			a.toggleRow(c, "codes", locales.SettingsSafetyHideCodes(), locales.SettingsSafetyHideCodesDesc(), false, &st.HideCodes)
 			a.toggleRow(c, "virtual-credentials", locales.SettingsSafetyVirtualCredentials(), locales.SettingsSafetyVirtualCredentialsDesc(), false, &st.VirtualCredentials)
-			a.toggleRow(c, "phone-credentials", locales.SettingsSafetyPhoneCredentials(), locales.SettingsSafetyPhoneCredentialsDesc(), true, &st.PhoneCredentials)
+			a.toggleRow(c, "phone-credentials", locales.SettingsSafetyPhoneCredentials(), locales.SettingsSafetyPhoneCredentialsDesc(), false, &st.PhoneCredentials)
+			a.toggleRow(c, "phone-credentials-no-ask", locales.SettingsSafetyPhoneCredentialsNoAsk(), locales.SettingsSafetyPhoneCredentialsNoAskDesc(), false, &st.PhoneCredentialsWithoutAsking)
+			a.toggleRow(c, "unlock-after-restart", locales.SettingsSafetyUnlockAfterRestart(), locales.SettingsSafetyUnlockAfterRestartDesc(), false, &st.UnlockAfterRestart)
+			a.toggleRow(c, "allow-unattended", locales.SettingsSafetyAllowUnattended(), locales.SettingsSafetyAllowUnattendedDesc(), true, &st.AllowUnattended)
 		})
 	})
 	a.rulesSection(c)

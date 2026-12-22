@@ -137,6 +137,9 @@ type gatewayConfig struct {
 	// asking for a while (gateway.Options.UnlockWindowPIN); nil turns that
 	// off, as for PIN.
 	UnlockWindowPIN func(ctx context.Context, deviceID string, length time.Duration) (string, error)
+	// RestoreUnlockWindowPIN hands out a phone's saved PIN without asking
+	// again to restore an active unlock window across restarts.
+	RestoreUnlockWindowPIN func(ctx context.Context, deviceID string) (string, error)
 	// Crashes is the process's crash capture, for usage statistics.
 	Crashes *telemetry.Crashes
 }
@@ -214,17 +217,24 @@ func startGateway(c gatewayConfig) (*runningGateway, error) {
 	// Whether new phones wait for the person's Use reaches the providers
 	// before the gateway's first discovery (gateway.Options).
 	settings := loadSettings(filepath.Join(dirs.Config, "settings.json"), log)
+	restorePIN := c.RestoreUnlockWindowPIN
+	if restorePIN == nil && !c.Fake {
+		var daemonUnlock pinSource
+		daemonUnlock.on.Store(settings.UnlockFromComputer)
+		restorePIN = daemonUnlock.restoreWindowPIN
+	}
 	g, err := gateway.New(gateway.Options{
 		Providers: providers, DataDir: dataDir, Policy: pol, Logger: log,
 		HoldNewPhones:   !settings.AutoAddPhones,
 		ApprovalTimeout: c.ApprovalTimeout, IdleTimeout: c.IdleTimeout, NoScreenshots: c.NoScreenshots,
 		// Fake phones cannot hurt anything, so agents need no first approval
 		// and socket clients may answer approvals (for scripted tests).
-		TrustNewAgents:  c.Fake,
-		PIN:             c.PIN,
-		UnlockWindowPIN: c.UnlockWindowPIN,
-		TrafficKeys:     trafficKeys(c.Fake),
-		TrafficTailnet:  trafficTailnet(c.Fake),
+		TrustNewAgents:         c.Fake,
+		PIN:                    c.PIN,
+		UnlockWindowPIN:        c.UnlockWindowPIN,
+		RestoreUnlockWindowPIN: restorePIN,
+		TrafficKeys:            trafficKeys(c.Fake),
+		TrafficTailnet:         trafficTailnet(c.Fake),
 	})
 	if err != nil {
 		ln.Close()

@@ -24,6 +24,7 @@ var deviceTables = []struct{ table, column string }{
 	{"paused_devices", "device_id"},
 	{"traffic_devices", "device_id"},
 	{"traffic_blocklist", "device_id"},
+	{"unlock_windows", "device_id"},
 }
 
 // ForgetDevice deletes the phone's record and its settings: whether agents
@@ -78,6 +79,52 @@ func (s *Store) PausedDevices(ctx context.Context) ([]string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.strings(ctx, `SELECT device_id FROM paused_devices ORDER BY paused_at, device_id`)
+}
+
+// SetUnlockWindow records when a phone's unlock window ends, or deletes its
+// row when until is zero. Only the expiration timestamp is saved; the PIN
+// stays in the system keychain.
+func (s *Store) SetUnlockWindow(ctx context.Context, deviceID string, until time.Time) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if until.IsZero() {
+		_, err := s.db.ExecContext(ctx, `DELETE FROM unlock_windows WHERE device_id = ?`, deviceID)
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO unlock_windows (device_id, until_ms) VALUES (?, ?)
+		ON CONFLICT(device_id) DO UPDATE SET until_ms=excluded.until_ms`, deviceID, ms(until))
+	return err
+}
+
+// ClearUnlockWindows deletes every saved unlock window.
+func (s *Store) ClearUnlockWindows(ctx context.Context) error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	_, err := s.db.ExecContext(ctx, `DELETE FROM unlock_windows`)
+	return err
+}
+
+// UnlockWindows returns the saved unlock window expiration times by device ID.
+func (s *Store) UnlockWindows(ctx context.Context) (map[string]time.Time, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.QueryContext(ctx, `SELECT device_id, until_ms FROM unlock_windows`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]time.Time{}
+	for rows.Next() {
+		var id string
+		var v int64
+		if err := rows.Scan(&id, &v); err != nil {
+			return nil, err
+		}
+		if v > 0 {
+			out[id] = fromMS(v)
+		}
+	}
+	return out, rows.Err()
 }
 
 // RemovedDevices returns the phones the person removed and has not added

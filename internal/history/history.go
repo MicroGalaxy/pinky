@@ -176,6 +176,11 @@ CREATE TABLE IF NOT EXISTS traffic_routes (
 	port      INTEGER NOT NULL DEFAULT 0,
 	routed_at INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS unlock_windows (
+	device_id TEXT PRIMARY KEY,
+	until_ms  INTEGER NOT NULL DEFAULT 0
+);
 `
 
 // Store is the history database and its media and recordings folders.

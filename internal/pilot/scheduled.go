@@ -10,10 +10,13 @@ import (
 // (internal/schedule, docs/notes/schedules.md).
 type Scheduled struct {
 	// Unattended says nobody pressed Run now: the person is likely away
-	// from the phone and the computer. The agent never pays, and does not
-	// hand the phone to the person, but ends the task saying what it
-	// needed.
+	// from the phone and the computer. Unless AllowUnattended is set, the
+	// agent never pays, and it does not hand the phone to the person, but
+	// ends the task saying what it needed.
 	Unattended bool
+	// AllowUnattended lifts the blanket payment refusal for unattended
+	// runs, leaving payment actions to the person's normal safety rules.
+	AllowUnattended bool
 	// Condition, when set, is when the person wants to hear of the result
 	// ("it will rain"): the agent says in finish whether it holds
 	// (Status.Met).
@@ -72,8 +75,12 @@ func scheduledPrompt(s *Scheduled) string {
 	var b strings.Builder
 	b.WriteString("\n\nThis task was scheduled: the person set it to run at set times, and Pinky started it at one of them.")
 	if s.Unattended {
-		b.WriteString(` Nobody is watching it: the person is likely away from the phone and the computer, and reads finish's summary later in a notification.
-- Never pay, buy, order, subscribe, tip, donate or move money, and never confirm a payment, even when the task seems to ask for it. If the task needs one of these, finish with failed and say in the summary that you skipped that step and why.
+		b.WriteString(` Nobody is watching it: the person is likely away from the phone and the computer, and reads finish's summary later in a notification.`)
+		if !s.AllowUnattended {
+			b.WriteString(`
+- Never pay, buy, order, subscribe, tip, donate or move money, and never confirm a payment, even when the task seems to ask for it. If the task needs one of these, finish with failed and say in the summary that you skipped that step and why.`)
+		}
+		b.WriteString(`
 - You cannot hand the phone to the person (there is no phone_handoff). When the phone needs them (a sign-in, an unlock, a code, a choice only they can make) or is locked, in use or paused, finish with failed and say what it needs.
 - phone_request_approval reaches the person as a notification, but they may not answer in time; no answer is a denial. After a denial, finish with failed and say which step you skipped.
 - Leave the phone as you found it where you can: do not leave a half-written message or an open form.`)

@@ -11176,6 +11176,30 @@
   "@settingsSafetyPhoneCredentialsDesc": {
     "description": "Settings › Safety: the line under Allow passwords on phones. Phones means real phones, as opposed to emulators and Simulators. Always allow is the approval card's choice; the phone's own passcode is the one that unlocks it."
   },
+  "settingsSafetyPhoneCredentialsNoAsk": "Allow passwords on phones without asking",
+  "@settingsSafetyPhoneCredentialsNoAsk": {
+    "description": "Settings › Safety: the switch that lets agents type passwords and one-time codes on real phones without asking each time. Off by default."
+  },
+  "settingsSafetyPhoneCredentialsNoAskDesc": "Agents may type passwords and one-time codes, and tap an app's own passcode keypad, on your phones without asking each time. Never the phone's own lock screen passcode.",
+  "@settingsSafetyPhoneCredentialsNoAskDesc": {
+    "description": "Settings › Safety: the line under Allow passwords on phones without asking."
+  },
+  "settingsSafetyUnlockAfterRestart": "Allow first unlock after phone restart",
+  "@settingsSafetyUnlockAfterRestart": {
+    "description": "Settings › Safety: the switch that lets Unlock without asking perform the first unlock after an Android phone restarts. Off by default."
+  },
+  "settingsSafetyUnlockAfterRestartDesc": "When Unlock without asking is on for an Android phone, Pinky may also perform the first unlock after the phone restarts instead of waiting for you.",
+  "@settingsSafetyUnlockAfterRestartDesc": {
+    "description": "Settings › Safety: the line under Allow first unlock after phone restart."
+  },
+  "settingsSafetyAllowUnattended": "Lift restrictions on background and scheduled tasks",
+  "@settingsSafetyAllowUnattended": {
+    "description": "Settings › Safety: the switch that lets background and scheduled tasks use Unlock without asking and follow normal payment rules. Off by default."
+  },
+  "settingsSafetyAllowUnattendedDesc": "Unattended and scheduled tasks may use an open Unlock without asking window on a locked phone, and payment steps follow your normal rules and Always allow settings instead of being refused outright.",
+  "@settingsSafetyAllowUnattendedDesc": {
+    "description": "Settings › Safety: the line under Lift restrictions on background and scheduled tasks."
+  },
   "settingsSafetyIntro": "Pinky checks every action before it reaches the phone. Agents can't change these settings.",
   "@settingsSafetyIntro": {
     "description": "Settings › Safety: the line under the page title."
@@ -12266,7 +12290,17 @@
   "@unlockWindowConfirming": {
     "description": "Under the switch Unlock without asking (unlockWindowTitle) while the system asks the person to confirm with Touch ID, Windows Hello or the keyring's password."
   },
-  "unlockWindowDesc": "Confirm once, and Pinky unlocks the phone for agents' tasks for up to 24 hours. Agents never see the PIN.",
+  "unlockWindowDays": "{days} d",
+  "@unlockWindowDays": {
+    "description": "How long unlock without asking stays on, over 24 hours, rounded up to whole days. Joined with a no-break space.",
+    "placeholders": {
+      "days": {
+        "type": "String",
+        "example": "30"
+      }
+    }
+  },
+  "unlockWindowDesc": "Confirm once, and Pinky unlocks the phone for agents' tasks for up to 3 years. Agents never see the PIN.",
   "@unlockWindowDesc": {
     "description": "Under the switch Unlock without asking (unlockWindowTitle), in Settings › Phones and in the ⋯ menu under a phone's mirror, while it is off."
   },
@@ -12328,6 +12362,26 @@
       }
     }
   },
+  "unlockWindowForMonths": "{count, plural, one {# month} other {# months}}",
+  "@unlockWindowForMonths": {
+    "description": "A button that turns unlock without asking on for this many months, once the person confirms.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
+  "unlockWindowForYears": "{count, plural, one {# year} other {# years}}",
+  "@unlockWindowForYears": {
+    "description": "A button that turns unlock without asking on for this many years, 1 or 3, once the person confirms.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1"
+      }
+    }
+  },
   "unlockWindowHours": "{hours} h {minutes} min",
   "@unlockWindowHours": {
     "description": "How long unlock without asking stays on, an hour or more and not whole hours. minutes has no leading zero. Joined with no-break spaces.",
@@ -12384,7 +12438,7 @@
   },
   "unlockWindowTitle": "Unlock without asking",
   "@unlockWindowTitle": {
-    "description": "A switch per phone, in Settings › Phones and in the ⋯ menu under its mirror: once the person confirms with Touch ID, Windows Hello or the keyring's password, Pinky enters the phone's saved PIN for 1, 4, 8, 12 or 24 hours whenever an agent's step finds the phone locked, without asking each time."
+    "description": "A switch per phone, in Settings › Phones and in the ⋯ menu under its mirror: once the person confirms with Touch ID, Windows Hello or the keyring's password, Pinky enters the phone's saved PIN for 1, 4, 8, 12 or 24 hours, 1 month, or 1 or 3 years whenever an agent's step finds the phone locked, without asking each time."
   },
   "unlockWindowTomorrow": "{time} tomorrow",
   "@unlockWindowTomorrow": {

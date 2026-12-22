@@ -13,8 +13,9 @@ import (
 	"github.com/DIYgod/pinky/internal/secret"
 )
 
-// Unlock without asking (#231): for 1, 4, 8, 12 or 24 hours, Pinky enters a
-// phone's saved PIN whenever an agent's step finds the phone locked, rather
+// Unlock without asking (#231): for 1, 4, 8, 12 or 24 hours, 1 month, or 1
+// or 3 years, Pinky enters a phone's saved PIN whenever an agent's step finds
+// the phone locked, rather
 // than asking the person to confirm each unlock
 // (internal/gateway/unlockwindow.go).
 // It is per phone and off by default. The person turns it on in Settings ›
@@ -107,9 +108,13 @@ func windowLeft(c *mg.Context, d gateway.DeviceView) string {
 	return leftWords(mins)
 }
 
-// leftWords says mins minutes in hours and minutes: "42 min", "4 h",
-// "3 h 12 min".
+// leftWords says mins minutes in days, or hours and minutes: "42 min",
+// "4 h", "3 h 12 min", "30 d".
 func leftWords(mins int) string {
+	if mins > 24*60 {
+		days := (mins + 24*60 - 1) / (24 * 60)
+		return locales.UnlockWindowDays(strconv.Itoa(days))
+	}
 	h, m := strconv.Itoa(mins/60), strconv.Itoa(mins%60)
 	switch {
 	case mins < 60:
@@ -118,6 +123,19 @@ func leftWords(mins int) string {
 		return locales.UnlockWindowWholeHours(h)
 	}
 	return locales.UnlockWindowHours(h, m)
+}
+
+// windowLengthLabel formats a selectable unlock window length for its button.
+func windowLengthLabel(l time.Duration) string {
+	switch l {
+	case gateway.UnlockWindowMonth:
+		return locales.UnlockWindowForMonths(1)
+	case gateway.UnlockWindowYear:
+		return locales.UnlockWindowForYears(1)
+	case gateway.UnlockWindow3Years:
+		return locales.UnlockWindowForYears(3)
+	}
+	return locales.UnlockWindowFor(int(l / time.Hour))
 }
 
 // untilWords says when an unlock window ends, seen at now: "18:30" today,
@@ -349,7 +367,7 @@ func (a *app) windowLengths(c *mg.Context, d gateway.DeviceView) {
 		mg.Row(c).Gap(sp2).AlignItems(mg.Center).Wrap().Children(func() {
 			for _, l := range gateway.UnlockWindowLengths {
 				n := int(l / time.Hour)
-				if button(c.Key(n), locales.UnlockWindowFor(n), btnOpt{small: true}).Clicked() {
+				if button(c.Key(n), windowLengthLabel(l), btnOpt{small: true}).Clicked() {
 					a.openWindow(d, l)
 				}
 			}

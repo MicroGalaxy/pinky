@@ -200,7 +200,7 @@ func (e *Engine) Evaluate(in Input) Verdict {
 		case in.Virtual:
 			return Verdict{Decision: Deny, Rule: RuleCredentials, Kinds: kinds,
 				Reason: "Pinky does not type into password or one-time-code fields unless the person allows it; call phone_handoff so the person can fill it. On a virtual phone the person may allow it in Pinky's Settings › Safety." + credentialWhy(sign)}
-		case !e.file.PhoneCredentials:
+		case !e.file.PhoneCredentials && !e.file.PhoneCredentialsWithoutAsking:
 			return Verdict{Decision: Deny, Rule: RuleCredentials, Kinds: kinds,
 				Reason: "Pinky does not type into password or one-time-code fields unless the person allows it; call phone_handoff so the person can fill it. The person may allow it on phones in Pinky's Settings › Safety, and then approves it in each app." + credentialWhy(sign)}
 		case PhoneLockScreen(in, cats):
@@ -208,8 +208,9 @@ func (e *Engine) Evaluate(in Input) Verdict {
 				Reason: "This field may take the phone's own passcode, which Pinky never types, whatever its settings; call phone_handoff so the person can enter it." + credentialWhy(sign)}
 		}
 		// A phone where the person allows it: the person approves, or
-		// always allows it in this app.
-		credAsk = true
+		// always allows it in this app, unless they turned on typing
+		// without asking.
+		credAsk = !e.file.PhoneCredentialsWithoutAsking
 	}
 	if in.Op == OpLaunch && in.LaunchURL {
 		if why, refused := LinkRefused(in.Link); refused {

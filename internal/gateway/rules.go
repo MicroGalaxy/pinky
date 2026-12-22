@@ -144,3 +144,8 @@ func (g *Gateway) refreshRules() {
 		g.emit(Event{Kind: EventNeeds})
 	}
 }
+
+// PolicyChanged notifies listeners after policy switches change in place.
+func (g *Gateway) PolicyChanged() {
+	g.emit(Event{Kind: EventNeeds})
+}

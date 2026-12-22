@@ -30791,6 +30791,114 @@ func (msgs Messages) SettingsSafetyPhoneCredentialsDesc() string {
 	return Catalog.Format(msgs.locale, "settingsSafetyPhoneCredentialsDesc", nil)
 }
 
+// SettingsSafetyPhoneCredentialsNoAsk says "Allow passwords on phones without asking"
+// in the language the app shows.
+//
+// Settings › Safety: the switch that lets agents type passwords and
+// one-time codes on real phones without asking each time. Off by default.
+func SettingsSafetyPhoneCredentialsNoAsk() string {
+	return In(i18n.Locale()).SettingsSafetyPhoneCredentialsNoAsk()
+}
+
+// SettingsSafetyPhoneCredentialsNoAsk says "Allow passwords on phones without asking"
+// in the language of msgs.
+//
+// Settings › Safety: the switch that lets agents type passwords and
+// one-time codes on real phones without asking each time. Off by default.
+func (msgs Messages) SettingsSafetyPhoneCredentialsNoAsk() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyPhoneCredentialsNoAsk", nil)
+}
+
+// SettingsSafetyPhoneCredentialsNoAskDesc says "Agents may type passwords and one-time codes, and tap an app's own passcode keypad, on your phones without asking eac…"
+// in the language the app shows.
+//
+// Settings › Safety: the line under Allow passwords on phones without
+// asking.
+func SettingsSafetyPhoneCredentialsNoAskDesc() string {
+	return In(i18n.Locale()).SettingsSafetyPhoneCredentialsNoAskDesc()
+}
+
+// SettingsSafetyPhoneCredentialsNoAskDesc says "Agents may type passwords and one-time codes, and tap an app's own passcode keypad, on your phones without asking eac…"
+// in the language of msgs.
+//
+// Settings › Safety: the line under Allow passwords on phones without
+// asking.
+func (msgs Messages) SettingsSafetyPhoneCredentialsNoAskDesc() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyPhoneCredentialsNoAskDesc", nil)
+}
+
+// SettingsSafetyUnlockAfterRestart says "Allow first unlock after phone restart"
+// in the language the app shows.
+//
+// Settings › Safety: the switch that lets Unlock without asking perform
+// the first unlock after an Android phone restarts. Off by default.
+func SettingsSafetyUnlockAfterRestart() string {
+	return In(i18n.Locale()).SettingsSafetyUnlockAfterRestart()
+}
+
+// SettingsSafetyUnlockAfterRestart says "Allow first unlock after phone restart"
+// in the language of msgs.
+//
+// Settings › Safety: the switch that lets Unlock without asking perform
+// the first unlock after an Android phone restarts. Off by default.
+func (msgs Messages) SettingsSafetyUnlockAfterRestart() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyUnlockAfterRestart", nil)
+}
+
+// SettingsSafetyUnlockAfterRestartDesc says "When Unlock without asking is on for an Android phone, Pinky may also perform the first unlock after the phone restar…"
+// in the language the app shows.
+//
+// Settings › Safety: the line under Allow first unlock after phone
+// restart.
+func SettingsSafetyUnlockAfterRestartDesc() string {
+	return In(i18n.Locale()).SettingsSafetyUnlockAfterRestartDesc()
+}
+
+// SettingsSafetyUnlockAfterRestartDesc says "When Unlock without asking is on for an Android phone, Pinky may also perform the first unlock after the phone restar…"
+// in the language of msgs.
+//
+// Settings › Safety: the line under Allow first unlock after phone
+// restart.
+func (msgs Messages) SettingsSafetyUnlockAfterRestartDesc() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyUnlockAfterRestartDesc", nil)
+}
+
+// SettingsSafetyAllowUnattended says "Lift restrictions on background and scheduled tasks"
+// in the language the app shows.
+//
+// Settings › Safety: the switch that lets background and scheduled tasks
+// use Unlock without asking and follow normal payment rules. Off by
+// default.
+func SettingsSafetyAllowUnattended() string { return In(i18n.Locale()).SettingsSafetyAllowUnattended() }
+
+// SettingsSafetyAllowUnattended says "Lift restrictions on background and scheduled tasks"
+// in the language of msgs.
+//
+// Settings › Safety: the switch that lets background and scheduled tasks
+// use Unlock without asking and follow normal payment rules. Off by
+// default.
+func (msgs Messages) SettingsSafetyAllowUnattended() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyAllowUnattended", nil)
+}
+
+// SettingsSafetyAllowUnattendedDesc says "Unattended and scheduled tasks may use an open Unlock without asking window on a locked phone, and payment steps foll…"
+// in the language the app shows.
+//
+// Settings › Safety: the line under Lift restrictions on background and
+// scheduled tasks.
+func SettingsSafetyAllowUnattendedDesc() string {
+	return In(i18n.Locale()).SettingsSafetyAllowUnattendedDesc()
+}
+
+// SettingsSafetyAllowUnattendedDesc says "Unattended and scheduled tasks may use an open Unlock without asking window on a locked phone, and payment steps foll…"
+// in the language of msgs.
+//
+// Settings › Safety: the line under Lift restrictions on background and
+// scheduled tasks.
+func (msgs Messages) SettingsSafetyAllowUnattendedDesc() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyAllowUnattendedDesc", nil)
+}
+
 // SettingsSafetyIntro says "Pinky checks every action before it reaches the phone. Agents can't change these settings."
 // in the language the app shows.
 //
@@ -33863,14 +33971,30 @@ func (msgs Messages) UnlockWindowConfirming() string {
 	return Catalog.Format(msgs.locale, "unlockWindowConfirming", nil)
 }
 
-// UnlockWindowDesc says "Confirm once, and Pinky unlocks the phone for agents' tasks for up to 24 hours. Agents never see the PIN."
+// UnlockWindowDays says "{days}\u00a0d"
+// in the language the app shows.
+//
+// How long unlock without asking stays on, over 24 hours, rounded up to
+// whole days. Joined with a no-break space.
+func UnlockWindowDays(days string) string { return In(i18n.Locale()).UnlockWindowDays(days) }
+
+// UnlockWindowDays says "{days}\u00a0d"
+// in the language of msgs.
+//
+// How long unlock without asking stays on, over 24 hours, rounded up to
+// whole days. Joined with a no-break space.
+func (msgs Messages) UnlockWindowDays(days string) string {
+	return Catalog.Format(msgs.locale, "unlockWindowDays", map[string]any{"days": days})
+}
+
+// UnlockWindowDesc says "Confirm once, and Pinky unlocks the phone for agents' tasks for up to 3 years. Agents never see the PIN."
 // in the language the app shows.
 //
 // Under the switch Unlock without asking (unlockWindowTitle), in Settings
 // › Phones and in the ⋯ menu under a phone's mirror, while it is off.
 func UnlockWindowDesc() string { return In(i18n.Locale()).UnlockWindowDesc() }
 
-// UnlockWindowDesc says "Confirm once, and Pinky unlocks the phone for agents' tasks for up to 24 hours. Agents never see the PIN."
+// UnlockWindowDesc says "Confirm once, and Pinky unlocks the phone for agents' tasks for up to 3 years. Agents never see the PIN."
 // in the language of msgs.
 //
 // Under the switch Unlock without asking (unlockWindowTitle), in Settings
@@ -33979,6 +34103,38 @@ func UnlockWindowFor(count int) string { return In(i18n.Locale()).UnlockWindowFo
 // 8, 12 or 24, once the person confirms.
 func (msgs Messages) UnlockWindowFor(count int) string {
 	return Catalog.Format(msgs.locale, "unlockWindowFor", map[string]any{"count": count})
+}
+
+// UnlockWindowForMonths says "{count, plural, one {# month} other {# months}}"
+// in the language the app shows.
+//
+// A button that turns unlock without asking on for this many months, once
+// the person confirms.
+func UnlockWindowForMonths(count int) string { return In(i18n.Locale()).UnlockWindowForMonths(count) }
+
+// UnlockWindowForMonths says "{count, plural, one {# month} other {# months}}"
+// in the language of msgs.
+//
+// A button that turns unlock without asking on for this many months, once
+// the person confirms.
+func (msgs Messages) UnlockWindowForMonths(count int) string {
+	return Catalog.Format(msgs.locale, "unlockWindowForMonths", map[string]any{"count": count})
+}
+
+// UnlockWindowForYears says "{count, plural, one {# year} other {# years}}"
+// in the language the app shows.
+//
+// A button that turns unlock without asking on for this many years, 1 or 3,
+// once the person confirms.
+func UnlockWindowForYears(count int) string { return In(i18n.Locale()).UnlockWindowForYears(count) }
+
+// UnlockWindowForYears says "{count, plural, one {# year} other {# years}}"
+// in the language of msgs.
+//
+// A button that turns unlock without asking on for this many years, 1 or 3,
+// once the person confirms.
+func (msgs Messages) UnlockWindowForYears(count int) string {
+	return Catalog.Format(msgs.locale, "unlockWindowForYears", map[string]any{"count": count})
 }
 
 // UnlockWindowHours says "{hours}\u00a0h\u00a0{minutes}\u00a0min"
@@ -34111,8 +34267,8 @@ func (msgs Messages) UnlockWindowOnToast(time_ string, name string) string {
 // A switch per phone, in Settings › Phones and in the ⋯ menu under its
 // mirror: once the person confirms with Touch ID, Windows Hello or the
 // keyring's password, Pinky enters the phone's saved PIN for 1, 4, 8, 12 or
-// 24 hours whenever an agent's step finds the phone locked, without asking
-// each time.
+// 24 hours, 1 month, or 1 or 3 years whenever an agent's step finds the
+// phone locked, without asking each time.
 func UnlockWindowTitle() string { return In(i18n.Locale()).UnlockWindowTitle() }
 
 // UnlockWindowTitle says "Unlock without asking"
@@ -34121,8 +34277,8 @@ func UnlockWindowTitle() string { return In(i18n.Locale()).UnlockWindowTitle() }
 // A switch per phone, in Settings › Phones and in the ⋯ menu under its
 // mirror: once the person confirms with Touch ID, Windows Hello or the
 // keyring's password, Pinky enters the phone's saved PIN for 1, 4, 8, 12 or
-// 24 hours whenever an agent's step finds the phone locked, without asking
-// each time.
+// 24 hours, 1 month, or 1 or 3 years whenever an agent's step finds the
+// phone locked, without asking each time.
 func (msgs Messages) UnlockWindowTitle() string {
 	return Catalog.Format(msgs.locale, "unlockWindowTitle", nil)
 }

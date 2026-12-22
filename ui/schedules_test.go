@@ -279,3 +279,74 @@ func TestSchedulePayment(t *testing.T) {
 		t.Errorf("decided %v", pa.decided)
 	}
 }
+
+func TestScheduleAllowUnattendedCheckAndRun(t *testing.T) {
+	ta, sp, _, id := newSchedApp(t)
+	h := schedHost{ta.app}
+	check := func() string {
+		var got string
+		done := make(chan struct{})
+		go func() { got = h.Check(schedule.Schedule{Device: id}); close(done) }()
+		for {
+			select {
+			case <-done:
+				return got
+			default:
+				ta.sync()
+				time.Sleep(5 * time.Millisecond)
+			}
+		}
+	}
+
+	// Lock the fake phone and open an unlock window.
+	ta.api.SetLocked(id, true)
+	if err := ta.api.OpenUnlockWindow(id, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	// Off by default: locked phone is skipped even with an open unlock window.
+	if got := check(); got != schedule.SkipLocked {
+		t.Fatalf("AllowUnattended off, locked phone with window: got %q, want %q", got, schedule.SkipLocked)
+	}
+	// On: locked phone with an open unlock window is not skipped.
+	ta.settings.AllowUnattended = true
+	if got := check(); got != "" {
+		t.Fatalf("AllowUnattended on, locked phone with window: got %q, want empty", got)
+	}
+
+	// Run forwards AllowUnattended and does not auto-deny payment approvals.
+	pa := &payAPI{API: ta.api, decided: map[string]string{}, needs: []gateway.NeedView{
+		{ID: "pay", Kind: gateway.NeedApproval, Agent: mcp.BuiltinName, DeviceID: id, Rule: "Payments"},
+	}}
+	ta.app.api = pa
+	due := time.Now().Add(-time.Minute)
+	s, err := ta.opt.Schedules.Save(schedule.Schedule{Task: "Pay bill", Device: id, Repeat: schedule.Daily, Times: []string{"08:00"}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := make(chan schedule.Run, 1)
+	go func() { out <- h.Run(context.Background(), s, schedule.Run{Due: due, End: schedule.Running}) }()
+	ta.waitFor(t, "the scheduled task", func() bool {
+		sp.smu.Lock()
+		defer sp.smu.Unlock()
+		return len(sp.scheduled) == 1
+	})
+	sp.smu.Lock()
+	got := sp.scheduled[0]
+	sp.smu.Unlock()
+	if !got.Unattended || !got.AllowUnattended {
+		t.Fatalf("scheduled flags: %+v", got)
+	}
+	time.Sleep(30 * time.Millisecond)
+	sp.end(id, pilot.Done, "Paid.", nil)
+	ta.waitFor(t, "the run to end", func() bool {
+		select {
+		case <-out:
+			return true
+		default:
+			return false
+		}
+	})
+	if len(pa.decided) != 0 {
+		t.Fatalf("payment approval was auto-denied despite AllowUnattended: %v", pa.decided)
+	}
+}

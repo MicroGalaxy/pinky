@@ -35,8 +35,21 @@ type File struct {
 	// may take the phone's own passcode (PhoneLockScreen), never into an
 	// app's hidden passcode keypad, and never without ref beside a
 	// password field. Default false: refused, as before.
-	PhoneCredentials bool   `yaml:"phone_credentials,omitempty"`
-	Rules            []Rule `yaml:"rules"`
+	PhoneCredentials bool `yaml:"phone_credentials,omitempty"`
+	// PhoneCredentialsWithoutAsking lets agents type into password and
+	// one-time-code fields, and tap an app's own passcode keypad, on real
+	// phones without asking each time. Never where the field may take the
+	// phone's own passcode (PhoneLockScreen). Default false.
+	PhoneCredentialsWithoutAsking bool `yaml:"phone_credentials_without_asking,omitempty"`
+	// UnlockAfterRestart lets an open unlock window perform the first unlock
+	// after a phone restarts instead of leaving it to the person. Default false.
+	UnlockAfterRestart bool `yaml:"unlock_after_restart,omitempty"`
+	// AllowUnattended lifts unattended restrictions on background and
+	// scheduled tasks: an open unlock window may unlock a locked phone for
+	// them, and payment steps follow the normal policy rules instead of being
+	// refused outright. Default false.
+	AllowUnattended bool   `yaml:"allow_unattended,omitempty"`
+	Rules           []Rule `yaml:"rules"`
 	// AlwaysAllow holds the person's "Always allow" answers to approvals
 	// (see Exemption), oldest first.
 	AlwaysAllow []Exemption `yaml:"always_allow,omitempty"`

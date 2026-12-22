@@ -144,3 +144,53 @@ func TestPhoneCredentials(t *testing.T) {
 		t.Errorf("off is written out:\n%s", b)
 	}
 }
+
+func TestPhoneCredentialsWithoutAsking(t *testing.T) {
+	dir := t.TempDir()
+	rules, apps := filepath.Join(dir, "rules.yaml"), filepath.Join(dir, "apps.yaml")
+	e, err := Load(rules, apps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := screen.App{ID: "com.example.shop", Name: "Shop"}
+	field := func(label string, states ...string) *screen.Element {
+		return &screen.Element{Role: screen.RoleInput, Label: label, States: states}
+	}
+	pw := Input{Op: OpType, App: app, Text: "hunter2", Target: field("Password", screen.StatePassword)}
+	otp := Input{Op: OpType, App: app, Text: "123456", Target: field("Verification code")}
+
+	if e.PhoneCredentialsWithoutAsking() || e.CredentialTypingAllowed(false) {
+		t.Fatal("on by default")
+	}
+	if err := e.SetPhoneCredentialsWithoutAsking(true); err != nil {
+		t.Fatal(err)
+	}
+	if !e.PhoneCredentialsWithoutAsking() || !e.CredentialTypingAllowed(false) {
+		t.Fatal("not enabled")
+	}
+	for _, in := range []Input{pw, otp} {
+		if v := e.Evaluate(in); v.Decision != Allow {
+			t.Fatalf("expected Allow without asking, got %+v", v)
+		}
+	}
+	// System lock screen passcode stays refused even with PhoneCredentialsWithoutAsking on.
+	lock := pw
+	lock.Screen = &screen.Screen{App: app, Locked: true}
+	if v := e.Evaluate(lock); v.Decision != Deny || v.Rule != RuleCredentials {
+		t.Fatalf("phone lock screen should stay refused: %+v", v)
+	}
+	// Persists across Load and omits key when turned off.
+	e2, err := Load(rules, apps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e2.PhoneCredentialsWithoutAsking() {
+		t.Fatal("lost after reload")
+	}
+	if err := e2.SetPhoneCredentialsWithoutAsking(false); err != nil {
+		t.Fatal(err)
+	}
+	if v := e2.Evaluate(pw); v.Decision != Deny || v.Rule != RuleCredentials {
+		t.Fatalf("off again: %+v", v)
+	}
+}

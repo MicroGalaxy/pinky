@@ -65,6 +65,20 @@ virtual_credentials: false
 # passcode, whatever this says.
 phone_credentials: false
 
+# Let agents type passwords and one-time codes on phones without asking each
+# time, and tap an app's own passcode keypad. Never the phone's own lock
+# screen passcode.
+phone_credentials_without_asking: false
+
+# Let "Unlock without asking" also perform the first unlock after an Android
+# phone restarts.
+unlock_after_restart: false
+
+# Lift unattended restrictions on background and scheduled tasks: let an open
+# "Unlock without asking" window unlock a locked phone for them, and judge
+# payments by your normal rules instead of refusing them outright.
+allow_unattended: false
+
 rules:
   - name: Finance apps
     match: { category: finance }

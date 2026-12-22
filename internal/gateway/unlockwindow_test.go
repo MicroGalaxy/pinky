@@ -161,11 +161,11 @@ func TestUnlockWindowOpenAndEnd(t *testing.T) {
 		t.Fatal("the window does not hold the PIN")
 	}
 	// Opening again replaces the window, and zeroes the PIN it held.
-	if err := g.OpenUnlockWindow("pixel", 24*time.Hour); err != nil {
+	if err := g.OpenUnlockWindow("pixel", UnlockWindow3Years); err != nil {
 		t.Fatal(err)
 	}
-	if left := time.Until(unlockUntil(g)); left < 24*time.Hour-time.Minute || left > 24*time.Hour {
-		t.Fatalf("24 hours: %s left", left)
+	if left := time.Until(unlockUntil(g)); left < UnlockWindow3Years-time.Minute || left > UnlockWindow3Years {
+		t.Fatalf("3 years: %s left", left)
 	}
 	if !zeroed(first) {
 		t.Fatal("the replaced window's PIN was not zeroed")
@@ -180,8 +180,19 @@ func TestUnlockWindowOpenAndEnd(t *testing.T) {
 	if err := g.EndUnlockWindow("pixel"); err != nil {
 		t.Fatalf("ending no window: %v", err)
 	}
-	if len(asked) != 2 || asked[0] != time.Hour || asked[1] != 24*time.Hour {
+	if len(asked) != 2 || asked[0] != time.Hour || asked[1] != UnlockWindow3Years {
 		t.Fatalf("asked for %v", asked)
+	}
+	for _, length := range []time.Duration{UnlockWindowMonth, UnlockWindowYear} {
+		if err := g.OpenUnlockWindow("pixel", length); err != nil {
+			t.Fatalf("%s: %v", length, err)
+		}
+		if left := time.Until(unlockUntil(g)); left < length-time.Minute || left > length {
+			t.Fatalf("%s: %s left", length, left)
+		}
+		if err := g.EndUnlockWindow("pixel"); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// Not confirmed: no window.
@@ -963,5 +974,138 @@ func TestWindowEnd(t *testing.T) {
 		if got := windowEnd(start, start.Add(c.length)); got != c.want {
 			t.Errorf("%s: %q, want %q", c.length, got, c.want)
 		}
+	}
+}
+
+func TestUnlockWindowAfterRestartAllowedByPolicy(t *testing.T) {
+	ctx := context.Background()
+	g, x := windowGateway(t, fakePIN, func(o *Options) { o.Policy = testPolicy(t) })
+	if err := g.Policy().SetUnlockAfterRestart(true); err != nil {
+		t.Fatal(err)
+	}
+	s, _ := connect(t, g, "Lunch")
+	if err := g.OpenUnlockWindow("pixel", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	x.setBootLocked(true)
+	lockPhone(t, g, x)
+	if hasNeed(g, NeedUnlock) {
+		t.Fatalf("unexpected unlock card while UnlockAfterRestart is on: %+v", g.Needs())
+	}
+	mustStatus(t, s.Act(ctx, Call{}, Action{Tool: "launch", App: "Dinely"}), StatusSettled)
+	mustUnlockedOnce(t, g, x, s)
+}
+
+func TestUnlockWindowUnattendedAllowedByPolicy(t *testing.T) {
+	ctx := context.Background()
+	g, x := windowGateway(t, fakePIN, func(o *Options) { o.Policy = testPolicy(t) })
+	if err := g.Policy().SetAllowUnattended(true); err != nil {
+		t.Fatal(err)
+	}
+	s := g.OpenSession(AgentInfo{Name: "Pinky", Client: "pinky test", Trusted: true, Pilot: true, Unattended: true})
+	t.Cleanup(s.Close)
+	mustStatus(t, s.Connect(ctx, ConnectRequest{Task: "Every morning"}), StatusSettled)
+	if err := g.OpenUnlockWindow("pixel", 4*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	lockPhone(t, g, x)
+	mustStatus(t, s.Act(ctx, Call{}, Action{Tool: "launch", App: "Dinely"}), StatusSettled)
+	mustUnlockedOnce(t, g, x, s)
+}
+
+func TestUnlockWindowPersistsAcrossGatewayRestart(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+
+	x1 := newExtraDev("pixel", "Pixel 9")
+	x1.pin = fakePIN
+	g1, err := New(Options{
+		Providers:       []driver.Provider{extraProvider{demo.NewProvider(driver.Android, x1.Device), x1}},
+		DataDir:         dir,
+		NoScreenshots:   true,
+		DiscoverEvery:   20 * time.Millisecond,
+		TrustNewAgents:  true,
+		UnlockWindowPIN: func(context.Context, string, time.Duration) (string, error) { return fakePIN, nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "first phone online", func() bool { d := g1.Devices(); return len(d) == 1 && d[0].Status != DeviceOffline })
+	if err := g1.OpenUnlockWindow("pixel", UnlockWindowYear); err != nil {
+		t.Fatal(err)
+	}
+	wantUntil := unlockUntil(g1)
+	pin1 := windowPIN(g1, "pixel")
+	if err := g1.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !zeroed(pin1) {
+		t.Fatal("Close did not zero in-memory PIN")
+	}
+
+	// Simulate reboot: a fresh Gateway opens the same DataDir without
+	// prompting UnlockWindowPIN, restoring from RestoreUnlockWindowPIN.
+	prompted := false
+	x2 := newExtraDev("pixel", "Pixel 9")
+	x2.pin = fakePIN
+	g2, err := New(Options{
+		Providers:      []driver.Provider{extraProvider{demo.NewProvider(driver.Android, x2.Device), x2}},
+		DataDir:        dir,
+		NoScreenshots:  true,
+		DiscoverEvery:  20 * time.Millisecond,
+		TrustNewAgents: true,
+		UnlockWindowPIN: func(context.Context, string, time.Duration) (string, error) {
+			prompted = true
+			return "", secret.ErrCancelled
+		},
+		RestoreUnlockWindowPIN: func(_ context.Context, id string) (string, error) {
+			if id != "pixel" {
+				return "", secret.ErrNotFound
+			}
+			return fakePIN, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, "restarted phone online", func() bool { d := g2.Devices(); return len(d) == 1 && d[0].Status != DeviceOffline })
+	if prompted {
+		t.Fatal("restart unexpectedly asked UnlockWindowPIN")
+	}
+	gotUntil := unlockUntil(g2)
+	if gotUntil.IsZero() || gotUntil.Sub(wantUntil).Abs() > time.Second {
+		t.Fatalf("restored UnlockUntil = %v, want ~%v", gotUntil, wantUntil)
+	}
+	s, _ := connect(t, g2, "After reboot")
+	lockPhone(t, g2, x2)
+	mustStatus(t, s.Act(ctx, Call{}, Action{Tool: "launch", App: "Dinely"}), StatusSettled)
+	mustUnlockedOnce(t, g2, x2, s)
+
+	// Explicitly ending the window removes it from disk so the next restart
+	// leaves it off.
+	if err := g2.EndUnlockWindow("pixel"); err != nil {
+		t.Fatal(err)
+	}
+	if err := g2.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	x3 := newExtraDev("pixel", "Pixel 9")
+	x3.pin = fakePIN
+	g3, err := New(Options{
+		Providers:              []driver.Provider{extraProvider{demo.NewProvider(driver.Android, x3.Device), x3}},
+		DataDir:                dir,
+		NoScreenshots:          true,
+		DiscoverEvery:          20 * time.Millisecond,
+		TrustNewAgents:         true,
+		RestoreUnlockWindowPIN: func(context.Context, string) (string, error) { return fakePIN, nil },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g3.Close()
+	waitUntil(t, "third phone online", func() bool { d := g3.Devices(); return len(d) == 1 && d[0].Status != DeviceOffline })
+	if !unlockUntil(g3).IsZero() {
+		t.Fatalf("ended window came back after restart: %v", unlockUntil(g3))
 	}
 }

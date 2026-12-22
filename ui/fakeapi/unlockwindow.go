@@ -46,7 +46,7 @@ func (a *API) UnlockWindowsOpened() []time.Duration {
 // gateway's does once the person confirms.
 func (a *API) OpenUnlockWindow(deviceID string, length time.Duration) error {
 	if !slices.Contains(gateway.UnlockWindowLengths, length) {
-		return fmt.Errorf("unlock without asking lasts 1, 4, 8, 12 or 24 hours, not %s", length)
+		return fmt.Errorf("unlock without asking lasts 1, 4, 8, 12 or 24 hours, 1 month, or 1 or 3 years, not %s", length)
 	}
 	a.mu.Lock()
 	d := a.device(deviceID)
@@ -96,6 +96,19 @@ func (a *API) RefusePIN(deviceID string) {
 	a.mu.Lock()
 	if d := a.device(deviceID); d != nil {
 		d.unlockUntil, d.unlockRefused, d.locked = time.Time{}, true, true
+	}
+	a.mu.Unlock()
+	a.emit(gateway.Event{Kind: gateway.EventDevices, DeviceID: deviceID})
+}
+
+// SetLocked sets whether the fake phone's screen is locked, for tests.
+func (a *API) SetLocked(deviceID string, locked bool) {
+	a.mu.Lock()
+	if d := a.device(deviceID); d != nil {
+		d.locked = locked
+		if !locked {
+			d.unlockRefused = false
+		}
 	}
 	a.mu.Unlock()
 	a.emit(gateway.Event{Kind: gateway.EventDevices, DeviceID: deviceID})

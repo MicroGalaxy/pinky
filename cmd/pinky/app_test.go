@@ -307,10 +307,13 @@ func TestUnlockWindowPIN(t *testing.T) {
 	}
 	p.on.Store(true)
 	for length, want := range map[time.Duration]string{
-		time.Hour:      "unlock pixel without asking for the next hour",
-		4 * time.Hour:  "unlock pixel without asking for the next 4 hours",
-		8 * time.Hour:  "unlock pixel without asking for the next 8 hours",
-		24 * time.Hour: "unlock pixel without asking for the next 24 hours",
+		time.Hour:                  "unlock pixel without asking for the next hour",
+		4 * time.Hour:              "unlock pixel without asking for the next 4 hours",
+		8 * time.Hour:              "unlock pixel without asking for the next 8 hours",
+		24 * time.Hour:             "unlock pixel without asking for the next 24 hours",
+		gateway.UnlockWindowMonth:  "unlock pixel without asking for the next month",
+		gateway.UnlockWindowYear:   "unlock pixel without asking for the next year",
+		gateway.UnlockWindow3Years: "unlock pixel without asking for the next 3 years",
 	} {
 		reasons = nil
 		if pin, err := p.windowPIN(ctx, "pixel", length); err != nil || pin != "4711" {
@@ -372,5 +375,82 @@ func TestUnlockOffEndsUnlockWindows(t *testing.T) {
 	applySettings(rg, on, off, log)
 	if until := g.Devices()[0].UnlockUntil; !until.IsZero() {
 		t.Fatalf("the window stays until %v", until)
+	}
+}
+
+func TestSafetyOverrideSwitchesReachTheGateway(t *testing.T) {
+	dir := t.TempDir()
+	rulesPath := filepath.Join(dir, "rules.yaml")
+	pol, err := policy.Load(rulesPath, filepath.Join(dir, "apps.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	providers, _ := demo.World()
+	g, err := gateway.New(gateway.Options{Providers: providers, Policy: pol})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	rg := &runningGateway{Policy: pol, G: g}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	s := ui.DefaultSettings()
+	gatewaySettings(&s, rg)
+	if s.PhoneCredentialsWithoutAsking || s.UnlockAfterRestart || s.AllowUnattended {
+		t.Fatalf("expected new switches off by default: %+v", s)
+	}
+
+	next := s
+	next.PhoneCredentialsWithoutAsking = true
+	next.UnlockAfterRestart = true
+	next.AllowUnattended = true
+	applySettings(rg, s, next, log)
+	if !pol.PhoneCredentialsWithoutAsking() || !pol.UnlockAfterRestart() || !pol.AllowUnattended() {
+		t.Fatalf("policy did not receive switches: credsNoAsk=%v restart=%v unattended=%v",
+			pol.PhoneCredentialsWithoutAsking(), pol.UnlockAfterRestart(), pol.AllowUnattended())
+	}
+
+	var readBack ui.Settings
+	gatewaySettings(&readBack, rg)
+	if !readBack.PhoneCredentialsWithoutAsking || !readBack.UnlockAfterRestart || !readBack.AllowUnattended {
+		t.Fatalf("gatewaySettings did not read switches back: %+v", readBack)
+	}
+	data, err := os.ReadFile(rulesPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{
+		"phone_credentials_without_asking: true",
+		"unlock_after_restart: true",
+		"allow_unattended: true",
+	} {
+		if !strings.Contains(string(data), key) {
+			t.Errorf("rules.yaml missing %q:\n%s", key, data)
+		}
+	}
+}
+
+func TestRestoreWindowPINAcrossRestart(t *testing.T) {
+	ctx := context.Background()
+	prompts := 0
+	store := &secret.Memory{Confirm: func(string) error {
+		prompts++
+		return nil
+	}}
+	if err := store.Save(secret.PINAccount("ipad"), "2580"); err != nil {
+		t.Fatal(err)
+	}
+	var p pinSource
+	p.store = store
+	if _, err := p.restoreWindowPIN(ctx, "ipad"); !errors.Is(err, errUnlockOff) || !errors.Is(err, gateway.ErrNoUnlock) {
+		t.Fatalf("restoreWindowPIN with setting off: %v", err)
+	}
+	p.on.Store(true)
+	pin, err := p.restoreWindowPIN(ctx, "ipad")
+	if err != nil || pin != "2580" || prompts != 0 {
+		t.Fatalf("restoreWindowPIN = %q, %v (prompts=%d); want 2580, nil, 0 prompts", pin, err, prompts)
+	}
+	if _, err := p.restoreWindowPIN(ctx, "missing"); !errors.Is(err, secret.ErrNotFound) {
+		t.Fatalf("restoreWindowPIN(missing) = %v; want ErrNotFound", err)
 	}
 }

@@ -104,8 +104,12 @@ type schedHost struct{ a *app }
 
 func (h schedHost) Check(s schedule.Schedule) string {
 	a := h.a
-	on := false
-	if !a.onMain(a.ctx, func() { on = a.settings.AskPinky }) {
+	on, allow, bgOn := false, false, false
+	if !a.onMain(a.ctx, func() {
+		on = a.settings.AskPinky
+		allow = a.settings.AllowUnattended
+		bgOn = a.bg.on[s.Device]
+	}) {
 		return schedule.SkipBusy
 	}
 	if !on {
@@ -123,7 +127,7 @@ func (h schedHost) Check(s schedule.Schedule) string {
 		return schedule.SkipNoPhone
 	case d.Paused || d.Status == gateway.DeviceOffline || d.Status == gateway.DeviceConnecting || d.Status == gateway.DeviceNeedsSetup:
 		return schedule.SkipOffline
-	case d.Status == gateway.DeviceLocked:
+	case d.Status == gateway.DeviceLocked && !(allow && (windowOn(*d) || bgOn)):
 		return schedule.SkipLocked
 	case d.Status == gateway.DeviceInControl:
 		return schedule.SkipInUse
@@ -142,12 +146,16 @@ var schedPoll = 500 * time.Millisecond
 func (h schedHost) Run(ctx context.Context, s schedule.Schedule, r schedule.Run) schedule.Run {
 	a := h.a
 	var cfg pilot.Config
-	if !a.onMain(ctx, func() { cfg = a.settings.PilotConfig() }) {
+	allow := false
+	if !a.onMain(ctx, func() {
+		cfg = a.settings.PilotConfig()
+		allow = a.settings.AllowUnattended
+	}) {
 		r.End = string(pilot.Stopped)
 		return r
 	}
 	loc, _ := s.Location(time.Local)
-	ps := pilot.Scheduled{Unattended: !r.Manual, Condition: s.Condition, Zone: loc}
+	ps := pilot.Scheduled{Unattended: !r.Manual, AllowUnattended: allow, Condition: s.Condition, Zone: loc}
 	if l := s.LastDone(); l != nil {
 		ps.Last = &pilot.Earlier{At: l.Due, Summary: l.Summary}
 	}
@@ -180,7 +188,7 @@ func (h schedHost) Run(ctx context.Context, s schedule.Schedule, r schedule.Run)
 			r.Steps, r.Cost, r.Tokens, r.Priced = st.Steps, st.Cost, st.Tokens, st.Priced
 			return r
 		}
-		if !r.Manual {
+		if !r.Manual && !allow {
 			h.denyPayments(s.Device, denied)
 		}
 		select {

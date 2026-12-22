@@ -198,8 +198,17 @@ type Settings struct {
 	// PhoneCredentials lets agents type passwords and one-time codes on
 	// phones, asking the person in each app (policy.File.PhoneCredentials).
 	PhoneCredentials bool
-	KeepDays         int
-	Record           bool
+	// PhoneCredentialsWithoutAsking lets agents type passwords and one-time
+	// codes on phones without asking each time (policy.File.PhoneCredentialsWithoutAsking).
+	PhoneCredentialsWithoutAsking bool
+	// UnlockAfterRestart lets an open unlock window perform the first unlock
+	// after a phone restarts (policy.File.UnlockAfterRestart).
+	UnlockAfterRestart bool
+	// AllowUnattended lifts unattended restrictions on background and
+	// scheduled tasks (policy.File.AllowUnattended).
+	AllowUnattended bool
+	KeepDays        int
+	Record          bool
 	// SmallerRecordings makes each task's recording smaller when the task
 	// ends (internal/recording.Smaller); off keeps the phone's own stream.
 	SmallerRecordings bool

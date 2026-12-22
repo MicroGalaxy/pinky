@@ -5,17 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"time"
 
 	"github.com/DIYgod/pinky/internal/approval"
 	"github.com/DIYgod/pinky/internal/driver"
 	"github.com/DIYgod/pinky/internal/screen"
+	"github.com/DIYgod/pinky/internal/secret"
 )
 
 // Unlock without asking (issue #231). Unlocking from the computer (wake.go)
 // asks the person to confirm each unlock. For long tasks they may instead
 // confirm once to let Pinky unlock one phone for agents' tasks for 1, 4, 8,
-// 12 or 24 hours: an unlock window, per phone and off by default.
+// 12 or 24 hours, 1 month, or 1 or 3 years: an unlock window, per phone and
+// off by default.
 //
 // Opening one (OpenUnlockWindow) takes the phone's saved PIN from
 // Options.UnlockWindowPIN, which asks the person to confirm with Touch ID,
@@ -53,8 +56,24 @@ import (
 // iPhone that just restarted is not ready for Pinky until it is unlocked on
 // it.
 
+// Long unlock window lengths.
+const (
+	UnlockWindowMonth  = 30 * 24 * time.Hour
+	UnlockWindowYear   = 365 * 24 * time.Hour
+	UnlockWindow3Years = 3 * UnlockWindowYear
+)
+
 // UnlockWindowLengths are the lengths an unlock window may have.
-var UnlockWindowLengths = []time.Duration{time.Hour, 4 * time.Hour, 8 * time.Hour, 12 * time.Hour, 24 * time.Hour}
+var UnlockWindowLengths = []time.Duration{
+	time.Hour,
+	4 * time.Hour,
+	8 * time.Hour,
+	12 * time.Hour,
+	24 * time.Hour,
+	UnlockWindowMonth,
+	UnlockWindowYear,
+	UnlockWindow3Years,
+}
 
 // ErrUnlockWindowEnded is returned by OpenUnlockWindow when the window was
 // ended, or the phone removed, while the person confirmed it.
@@ -125,7 +144,7 @@ const (
 // secret.ErrCancelled, when the person did not confirm.
 func (g *Gateway) OpenUnlockWindow(deviceID string, length time.Duration) error {
 	if !slices.Contains(UnlockWindowLengths, length) {
-		return fmt.Errorf("unlock without asking lasts 1, 4, 8, 12 or 24 hours, not %s", length)
+		return fmt.Errorf("unlock without asking lasts 1, 4, 8, 12 or 24 hours, 1 month, or 1 or 3 years, not %s", length)
 	}
 	d, err := g.device(deviceID)
 	if err != nil {
@@ -158,9 +177,10 @@ func (g *Gateway) OpenUnlockWindow(deviceID string, length time.Duration) error 
 		clear(w.pin)
 		return ErrUnlockWindowEnded
 	}
-	g.endWindowLocked(deviceID, "replaced")
+	g.closeWindowLocked(deviceID, "replaced", false)
 	w.timer = time.AfterFunc(length, func() { g.expireWindow(deviceID, w) })
 	g.windows[deviceID] = w
+	g.saveWindowLocked(deviceID, w.until)
 	delete(g.pinRefused, deviceID)
 	g.mu.Unlock()
 	g.log.Info("unlock without asking: on", "device", deviceID, "until", w.until.Format(time.RFC3339))
@@ -186,6 +206,7 @@ func (g *Gateway) EndUnlockWindows() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.endWindowsLocked("unlocking from this computer was turned off")
+	g.clearWindowsLocked()
 }
 
 // endWindowsLocked ends every unlock window and the ones being confirmed.
@@ -193,6 +214,16 @@ func (g *Gateway) endWindowsLocked(why string) {
 	g.windowEpoch++
 	for id := range g.windows {
 		g.endWindowLocked(id, why)
+	}
+}
+
+// stopWindowsLocked zeroes and stops every open unlock window in memory
+// when the gateway closes, keeping its persisted expiration for the next
+// launch.
+func (g *Gateway) stopWindowsLocked(why string) {
+	g.windowEpoch++
+	for id := range g.windows {
+		g.closeWindowLocked(id, why, false)
 	}
 }
 
@@ -215,22 +246,101 @@ func (g *Gateway) expireWindowsLocked(now time.Time) {
 	}
 }
 
-// endWindowLocked ends the phone's unlock window, if it has one, and zeroes
-// its PIN. why goes to the log.
+// endWindowLocked ends the phone's unlock window, if it has one, zeroes
+// its PIN and deletes its saved expiration. why goes to the log.
 func (g *Gateway) endWindowLocked(id, why string) {
+	g.closeWindowLocked(id, why, true)
+}
+
+func (g *Gateway) closeWindowLocked(id, why string, persist bool) {
 	w := g.windows[id]
-	if w == nil {
+	if w != nil {
+		delete(g.windows, id)
+		clear(w.pin)
+		w.pin = nil
+		if w.timer != nil {
+			w.timer.Stop()
+		}
+		g.log.Info("unlock without asking: off", "device", id, "why", why)
+		g.emit(Event{Kind: EventDevices, DeviceID: id})
+		g.emit(Event{Kind: EventNeeds, DeviceID: id})
+	}
+	if persist {
+		g.saveWindowLocked(id, time.Time{})
+	}
+}
+
+func (g *Gateway) saveWindowLocked(id string, until time.Time) {
+	if g.store == nil || g.rec == nil {
 		return
 	}
-	delete(g.windows, id)
-	clear(w.pin)
-	w.pin = nil
-	if w.timer != nil {
-		w.timer.Stop()
+	g.rec.do(func(ctx context.Context) error {
+		return g.store.SetUnlockWindow(ctx, id, until)
+	})
+}
+
+func (g *Gateway) clearWindowsLocked() {
+	if g.store == nil || g.rec == nil {
+		return
 	}
-	g.log.Info("unlock without asking: off", "device", id, "why", why)
-	g.emit(Event{Kind: EventDevices, DeviceID: id})
-	g.emit(Event{Kind: EventNeeds, DeviceID: id})
+	g.rec.do(func(ctx context.Context) error {
+		return g.store.ClearUnlockWindows(ctx)
+	})
+}
+
+// loadUnlockWindows restores active unlock windows saved in history, reading
+// each phone's PIN from Options.RestoreUnlockWindowPIN without asking again.
+func (g *Gateway) loadUnlockWindows() {
+	if g.store == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	saved, err := g.store.UnlockWindows(ctx)
+	cancel()
+	if err != nil {
+		g.log.Warn("history: unlock windows", "err", err)
+		return
+	}
+	if len(saved) == 0 {
+		return
+	}
+	ids := make([]string, 0, len(saved))
+	for id := range saved {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	now := time.Now()
+	for _, id := range ids {
+		until := saved[id].Round(0)
+		if !now.Before(until) || g.removed[id] {
+			dctx, dcancel := context.WithTimeout(context.Background(), 5*time.Second)
+			_ = g.store.SetUnlockWindow(dctx, id, time.Time{})
+			dcancel()
+			continue
+		}
+		if g.opt.RestoreUnlockWindowPIN == nil {
+			continue
+		}
+		pctx, pcancel := context.WithTimeout(context.Background(), unlockPINTimeout)
+		pin, err := g.opt.RestoreUnlockWindowPIN(pctx, id)
+		pcancel()
+		if err != nil {
+			if errors.Is(err, secret.ErrNotFound) || errors.Is(err, ErrNoUnlock) {
+				dctx, dcancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = g.store.SetUnlockWindow(dctx, id, time.Time{})
+				dcancel()
+			} else {
+				g.log.Warn("unlock without asking: could not restore", "device", id, "err", err)
+			}
+			continue
+		}
+		idCopy := id
+		w := &unlockWindow{dev: g.devices[id], pin: []byte(pin), until: until}
+		pin = ""
+		w.timer = time.AfterFunc(time.Until(until), func() { g.expireWindow(idCopy, w) })
+		g.windows[id] = w
+		g.log.Info("unlock without asking: restored", "device", id, "until", w.until.Format(time.RFC3339))
+	}
 }
 
 // dropWindowLocked forgets the window of a phone that leaves the list.
@@ -261,7 +371,13 @@ func (g *Gateway) windowOpenForLocked(l *lease) *unlockWindow {
 	}
 	d := l.dev
 	w := g.windows[d.id]
-	if w == nil || w.dev != d {
+	if w == nil {
+		return nil
+	}
+	if w.dev == nil {
+		w.dev = d
+	}
+	if w.dev != d {
 		return nil
 	}
 	if !time.Now().Before(w.until) {
@@ -275,7 +391,7 @@ func (g *Gateway) windowOpenForLocked(l *lease) *unlockWindow {
 		// The task works on a background display, which the lock does not
 		// hold up.
 		return nil
-	case l.session == nil || l.session.agent.Unattended:
+	case l.session == nil || (l.session.agent.Unattended && !g.policy.AllowUnattended()):
 		return nil
 	}
 	if _, ok := d.dev.(driver.Unlocker); !ok {
@@ -293,7 +409,7 @@ func (g *Gateway) windowOpenForLocked(l *lease) *unlockWindow {
 // action that runs, as long as windowActWait. The PIN goes in only on the
 // lock screen, once: a phone that does not take it ends the window. It
 // never goes in for the first unlock after the phone restarts
-// (firstUnlockWaits).
+// (firstUnlockWaits), unless UnlockAfterRestart is turned on.
 func (g *Gateway) windowUnlock(l *lease, approvalID string, held bool) windowResult {
 	d := l.dev
 	g.mu.Lock()
@@ -309,7 +425,7 @@ func (g *Gateway) windowUnlock(l *lease, approvalID string, held bool) windowRes
 	}
 	// Asked first, so that a phone left to the person gets no input and the
 	// step does not wait for the action that runs.
-	if g.firstUnlockWaits(l, dev, until) {
+	if !g.policy.UnlockAfterRestart() && g.firstUnlockWaits(l, dev, until) {
 		return windowRestarted
 	}
 	release := func() {}

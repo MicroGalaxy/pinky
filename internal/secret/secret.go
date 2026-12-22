@@ -123,6 +123,19 @@ func Get(ctx context.Context, s Store, account string) (string, error) {
 	return "", ErrUnsupported
 }
 
+// GetPIN returns a phone's saved PIN without asking the person to confirm
+// again, used only to restore an active unlock window across restarts after
+// the person already confirmed opening that window.
+func GetPIN(ctx context.Context, s Store, deviceID string) (string, error) {
+	if deviceID == "" {
+		return "", ErrNotFound
+	}
+	if g, ok := s.(Getter); ok {
+		return g.Get(ctx, PINAccount(deviceID))
+	}
+	return "", ErrUnsupported
+}
+
 // Memory is a Store in memory, for tests. Confirm stands in for the
 // system's prompt; nil confirms.
 type Memory struct {

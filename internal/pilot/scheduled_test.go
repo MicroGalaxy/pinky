@@ -214,3 +214,38 @@ func windowSteps(tv gateway.TaskView) []string {
 	}
 	return out
 }
+
+func TestScheduledAllowUnattended(t *testing.T) {
+	h := newHarness(t, func(o *gateway.Options) {
+		o.UnlockWindowPIN = func(context.Context, string, time.Duration) (string, error) { return demo.PIN, nil }
+	})
+	if err := h.g.Policy().SetAllowUnattended(true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.g.OpenUnlockWindow("pixel", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	h.dev.SetLocked(true)
+	h.api.turns = []func(string, *http.Request) any{
+		func(first string, _ *http.Request) any {
+			if strings.Contains(first, string(gateway.StatusLocked)) {
+				t.Errorf("expected unlock window to unlock unattended run:\n%s", first)
+			}
+			return message("tool_use", 100, use("t1", finishName, map[string]any{
+				"outcome": "done", "summary": "Checked while unattended."}))
+		},
+	}
+	if err := h.r.StartScheduled(Config{}, "pixel", "Order coffee", Scheduled{Unattended: true, AllowUnattended: true}); err != nil {
+		t.Fatal(err)
+	}
+	if st := h.wait(t); st.End != Done {
+		t.Fatalf("status: %+v", st)
+	}
+	sys := fmt.Sprint(h.api.requests()[0].body["system"])
+	if strings.Contains(sys, "Never pay") {
+		t.Errorf("system prompt still bans payments when AllowUnattended is true:\n%s", sys)
+	}
+	if s := windowSteps(h.task(t)); len(s) != 1 || !strings.HasPrefix(s[0], "Unlocked without asking (until ") {
+		t.Fatalf("steps: %q", s)
+	}
+}

@@ -166,12 +166,13 @@ type schedHost struct {
 func (h schedHost) Check(s schedule.Schedule) string {
 	c := h.c
 	d, ok := c.device()
+	allow := c.G.Policy().AllowUnattended()
 	switch {
 	case h.phone.Off:
 		return schedule.SkipOff
 	case !ok || d.Info.State != "online":
 		return schedule.SkipOffline
-	case (h.phone.Locked || d.Status == gateway.DeviceLocked) && !c.backgroundReady(d.Info.ID):
+	case (h.phone.Locked || d.Status == gateway.DeviceLocked) && !c.backgroundReady(d.Info.ID) && !(allow && time.Now().Before(d.UnlockUntil)):
 		return schedule.SkipLocked
 	case h.phone.InUse:
 		return schedule.SkipInUse
@@ -192,8 +193,9 @@ func (h schedHost) Check(s schedule.Schedule) string {
 
 func (h schedHost) Run(ctx context.Context, s schedule.Schedule, r schedule.Run) schedule.Run {
 	c := h.c
+	allow := c.G.Policy().AllowUnattended()
 	loc, _ := s.Location(c.sched.Local())
-	ps := pilot.Scheduled{Unattended: !r.Manual, Condition: s.Condition, Zone: loc}
+	ps := pilot.Scheduled{Unattended: !r.Manual, AllowUnattended: allow, Condition: s.Condition, Zone: loc}
 	if l := s.LastDone(); l != nil {
 		ps.Last = &pilot.Earlier{At: l.Due, Summary: l.Summary}
 	}
@@ -231,7 +233,7 @@ func (h schedHost) Run(ctx context.Context, s schedule.Schedule, r schedule.Run)
 			r.Steps, r.Cost, r.Tokens, r.Priced = st.Steps, st.Cost, st.Tokens, st.Priced
 			return r
 		}
-		if !r.Manual {
+		if !r.Manual && !allow {
 			c.denyPayments(d.Info.ID, denied)
 		}
 		select {
