@@ -375,6 +375,7 @@ func gatewaySettings(s *ui.Settings, rg *runningGateway) {
 	s.PhoneCredentialsWithoutAsking = rg.Policy.PhoneCredentialsWithoutAsking()
 	s.UnlockAfterRestart = rg.Policy.UnlockAfterRestart()
 	s.AllowUnattended = rg.Policy.AllowUnattended()
+	s.AllowFilePush = rg.Policy.AllowFilePush()
 	s.ReadOnly = rg.Policy.FileReadOnly()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -637,6 +638,10 @@ func applySettings(rg *runningGateway, old, s ui.Settings, log *slog.Logger) {
 	}
 	if s.AllowUnattended != old.AllowUnattended {
 		warn("allow unattended", rg.Policy.SetAllowUnattended(s.AllowUnattended))
+		rg.G.PolicyChanged()
+	}
+	if s.AllowFilePush != old.AllowFilePush {
+		warn("allow file push", rg.Policy.SetAllowFilePush(s.AllowFilePush))
 		rg.G.PolicyChanged()
 	}
 	if s.ReadOnly != old.ReadOnly {

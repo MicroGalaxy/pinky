@@ -437,7 +437,7 @@ func TestSafetyOverrideSwitchesReachTheGateway(t *testing.T) {
 
 	s := ui.DefaultSettings()
 	gatewaySettings(&s, rg)
-	if s.DisableProtections || s.PhoneCredentialsWithoutAsking || s.UnlockAfterRestart || s.AllowUnattended {
+	if s.DisableProtections || s.PhoneCredentialsWithoutAsking || s.UnlockAfterRestart || s.AllowUnattended || s.AllowFilePush {
 		t.Fatalf("expected new switches off by default: %+v", s)
 	}
 
@@ -448,10 +448,11 @@ func TestSafetyOverrideSwitchesReachTheGateway(t *testing.T) {
 	next.PhoneCredentialsWithoutAsking = true
 	next.UnlockAfterRestart = true
 	next.AllowUnattended = true
+	next.AllowFilePush = true
 	applySettings(rg, s, next, log)
-	if !pol.DisableProtections() || !pol.PhoneCredentialsWithoutAsking() || !pol.UnlockAfterRestart() || !pol.AllowUnattended() {
-		t.Fatalf("policy did not receive switches: disable=%v credsNoAsk=%v restart=%v unattended=%v",
-			pol.DisableProtections(), pol.PhoneCredentialsWithoutAsking(), pol.UnlockAfterRestart(), pol.AllowUnattended())
+	if !pol.DisableProtections() || !pol.PhoneCredentialsWithoutAsking() || !pol.UnlockAfterRestart() || !pol.AllowUnattended() || !pol.AllowFilePush() {
+		t.Fatalf("policy did not receive switches: disable=%v credsNoAsk=%v restart=%v unattended=%v filePush=%v",
+			pol.DisableProtections(), pol.PhoneCredentialsWithoutAsking(), pol.UnlockAfterRestart(), pol.AllowUnattended(), pol.AllowFilePush())
 	}
 	if pol.ReadOnly("") || !pol.FileReadOnly() {
 		t.Fatalf("ReadOnly=%v FileReadOnly=%v, want runtime false and saved true while DisableProtections is on", pol.ReadOnly(""), pol.FileReadOnly())
@@ -459,7 +460,7 @@ func TestSafetyOverrideSwitchesReachTheGateway(t *testing.T) {
 
 	var readBack ui.Settings
 	gatewaySettings(&readBack, rg)
-	if !readBack.DisableProtections || !readBack.ReadOnly || !readBack.PhoneCredentialsWithoutAsking || !readBack.UnlockAfterRestart || !readBack.AllowUnattended {
+	if !readBack.DisableProtections || !readBack.ReadOnly || !readBack.PhoneCredentialsWithoutAsking || !readBack.UnlockAfterRestart || !readBack.AllowUnattended || !readBack.AllowFilePush {
 		t.Fatalf("gatewaySettings did not preserve switches while DisableProtections is on: %+v", readBack)
 	}
 	foundShop := false
@@ -481,6 +482,7 @@ func TestSafetyOverrideSwitchesReachTheGateway(t *testing.T) {
 		"phone_credentials_without_asking: true",
 		"unlock_after_restart: true",
 		"allow_unattended: true",
+		"allow_file_push: true",
 	} {
 		if !strings.Contains(string(data), key) {
 			t.Errorf("rules.yaml missing %q:\n%s", key, data)

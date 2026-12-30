@@ -15,6 +15,7 @@ import (
 
 	"github.com/DIYgod/pinky/internal/approval"
 	"github.com/DIYgod/pinky/internal/driver"
+	"github.com/DIYgod/pinky/internal/policy"
 	"github.com/DIYgod/pinky/internal/screen"
 )
 
@@ -64,7 +65,7 @@ const (
 )
 
 // filesRule is the rule copying to the phone asks under.
-const filesRule = "Files"
+const filesRule = policy.RuleFiles
 
 // maxFilesShown bounds the file names in step text and approvals.
 const maxFilesShown = 5
@@ -329,16 +330,17 @@ func (g *Gateway) pushFiles(ctx context.Context, l *lease, req FilesRequest, fsy
 	return res
 }
 
-// askToPush asks the person before files go to the phone, unless they
-// allowed it for the task. It returns nil once allowed.
+// askToPush asks the person before files go to the phone, unless file
+// transfers without asking are enabled, they allowed it for the task, or
+// they always allow it for this agent on this phone. It returns nil once allowed.
 func (g *Gateway) askToPush(ctx context.Context, l *lease, req FilesRequest, want []FileView, args string) *Result {
-	if g.policy.DisableProtections() {
+	if g.policy.DisableProtections() || g.policy.AllowFilePush() {
 		return nil
 	}
 	g.mu.Lock()
 	granted := l.filesGranted
 	g.mu.Unlock()
-	if granted {
+	if granted || g.standingAllowed(l, filesRule, screen.App{}) {
 		return nil
 	}
 	s := l.session
@@ -367,7 +369,8 @@ func (g *Gateway) askToPush(ctx context.Context, l *lease, req FilesRequest, wan
 			detail = s.agent.Name + " · " + c
 		}
 		info = g.approvals.Open(approval.Request{Kind: approval.KindAction, Binding: b, Rule: filesRule, Title: title,
-			Detail: detail, Agent: s.agent.Name, TaskID: l.task.id, DeviceName: l.dev.name()})
+			Detail: detail, Agent: s.agent.Name, TaskID: l.task.id, DeviceName: l.dev.name(),
+			Data: &standingAsk{rule: filesRule, agent: s.agent.Name, device: l.dev.id, deviceName: l.dev.name()}})
 		if res := g.afterOpen(l, info); res != nil {
 			return res
 		}

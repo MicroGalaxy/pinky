@@ -84,6 +84,10 @@ unlock_after_restart: false
 # payments by your normal rules instead of refusing them outright.
 allow_unattended: false
 
+# Let agents copy files from the computer into a phone's Pinky folder without
+# asking each time.
+allow_file_push: false
+
 rules:
   - name: Finance apps
     match: { category: finance }

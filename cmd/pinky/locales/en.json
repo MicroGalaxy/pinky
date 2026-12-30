@@ -7654,6 +7654,20 @@
       }
     }
   },
+  "needsAlwaysAllowFiles": "Always allow {agent} to copy files to {device}",
+  "@needsAlwaysAllowFiles": {
+    "description": "Item of More options on an approval to copy files to a phone: never ask again when this agent copies files into this phone's Pinky folder. agent is the agent's name; device is the phone's name.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Claude Code"
+      },
+      "device": {
+        "type": "String",
+        "example": "Pixel 9"
+      }
+    }
+  },
   "needsAlwaysAllowSettings": "Always allow {agent} to change settings on {device}",
   "@needsAlwaysAllowSettings": {
     "description": "Item of More options on an approval to change the phone's settings (rotation, light or dark, location, language): never ask again when this agent changes settings on this phone. agent is the agent's name; device is the phone's name.",
@@ -8243,6 +8257,20 @@
       "device": {
         "type": "String",
         "example": "iPhone 13 mini"
+      }
+    }
+  },
+  "panelAlwaysAllowedFilesDetail": "{agent} no longer asks before copying files into {device}'s Pinky folder. Change it in Settings.",
+  "@panelAlwaysAllowedFilesDetail": {
+    "description": "The floating approval panel's confirmation under Always allowed, after Always allow on an approval to copy files to a phone. agent is the agent's name; device is the phone's name.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Claude Code"
+      },
+      "device": {
+        "type": "String",
+        "example": "Pixel 9"
       }
     }
   },
@@ -9811,6 +9839,10 @@
   "ruleActionPayments": "payments",
   "@ruleActionPayments": {
     "description": "What the Payments rule covers, inside \"Always allow payments in Dinely\"."
+  },
+  "ruleActionFiles": "copying files",
+  "@ruleActionFiles": {
+    "description": "What the Files rule covers, inside settingsSafetyAlwaysRemoveAgentItem."
   },
   "ruleActionPhoneSettings": "changing phone settings",
   "@ruleActionPhoneSettings": {
@@ -11393,6 +11425,14 @@
   "settingsSafetyAllowUnattendedDesc": "Unattended and scheduled tasks may use an open Unlock without asking window on a locked phone, and payment steps follow your normal rules and Always allow settings instead of being refused outright.",
   "@settingsSafetyAllowUnattendedDesc": {
     "description": "Settings › Safety: the line under Lift restrictions on background and scheduled tasks."
+  },
+  "settingsSafetyAllowFilePush": "Copy files to phones without asking",
+  "@settingsSafetyAllowFilePush": {
+    "description": "Settings › Safety: the switch that lets agents copy files from the computer into a phone's Pinky folder without asking each time. Off by default."
+  },
+  "settingsSafetyAllowFilePushDesc": "Let agents copy files from the computer into a phone's Pinky folder without asking each time.",
+  "@settingsSafetyAllowFilePushDesc": {
+    "description": "Settings › Safety: the line under Copy files to phones without asking."
   },
   "settingsSafetyDisableProtections": "Turn off all safety protections",
   "@settingsSafetyDisableProtections": {

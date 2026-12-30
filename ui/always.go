@@ -19,6 +19,7 @@ import (
 // installs for one app id by one signer.
 const (
 	rulePhoneSettings = "Phone settings"
+	ruleFiles         = "Files"
 	ruleAppLogs       = "App logs"
 	ruleInstall       = "Installing from the computer"
 )
@@ -29,6 +30,8 @@ func alwaysAllowedDetail(n gateway.NeedView) string {
 	switch n.Rule {
 	case rulePhoneSettings:
 		return locales.PanelAlwaysAllowedSettingsDetail(agentOf(n), n.DeviceName)
+	case ruleFiles:
+		return locales.PanelAlwaysAllowedFilesDetail(agentOf(n), n.DeviceName)
 	case ruleAppLogs:
 		return locales.PanelAlwaysAllowedLogsDetail(agentOf(n), nonEmpty(n.App, locales.PanelThisApp()), n.DeviceName)
 	case ruleInstall:
@@ -47,6 +50,8 @@ func alwaysRow(x gateway.Exemption) (name, sub, remove string) {
 	}
 	device := nonEmpty(x.DeviceName, x.DeviceID)
 	switch x.Rule {
+	case ruleFiles:
+		return device, x.Agent, locales.SettingsSafetyAlwaysRemoveAgentItem(locales.RuleActionFiles(), x.Agent, device)
 	case ruleAppLogs:
 		return app, locales.SettingsSafetyAlwaysAgentOn(x.Agent, device),
 			locales.SettingsSafetyAlwaysRemoveAgentItem(locales.RuleActionAppLogsOf(app), x.Agent, device)
@@ -67,6 +72,8 @@ func alwaysAllowLabel(n gateway.NeedView) string {
 	switch n.Rule {
 	case rulePhoneSettings:
 		return locales.NeedsAlwaysAllowSettings(agentOf(n), n.DeviceName)
+	case ruleFiles:
+		return locales.NeedsAlwaysAllowFiles(agentOf(n), n.DeviceName)
 	case ruleAppLogs:
 		return locales.NeedsAlwaysAllowLogs(agentOf(n), nonEmpty(n.App, locales.PanelThisApp()), n.DeviceName)
 	case ruleInstall:
@@ -135,11 +142,16 @@ func (a *app) alwaysAllowed(c *mg.Context) {
 				name, sub, remove := alwaysRow(x)
 				row := mg.Row(c.Key("always-" + x.Rule + "\x00" + x.AppID + "\x00" + x.AppName + "\x00" + x.Agent + "\x00" + x.DeviceID + "\x00" + x.Signer)).Gap(sp3).AlignItems(mg.Center)
 				groupRow(c, row, i == len(st.list)-1).Padding(sp2, sp3, sp2, sp4).Children(func() {
-					if x.DeviceID != "" && x.Rule == rulePhoneSettings {
+					switch {
+					case x.DeviceID != "" && x.Rule == rulePhoneSettings:
 						mg.Row(c).Size(28, 28).Radius(7).Center().Background(p.bg3).Children(func() {
 							mg.Icon(c, icSettings).FontSize(iconBody).TextColor(p.ink2)
 						})
-					} else {
+					case x.DeviceID != "" && x.Rule == ruleFiles:
+						mg.Row(c).Size(28, 28).Radius(7).Center().Background(p.bg3).Children(func() {
+							mg.Icon(c, icExport).FontSize(iconBody).TextColor(p.ink2)
+						})
+					default:
 						appIcon(c, name, 28, 7, 13, "")
 					}
 					mg.Column(c).Grow(1).MinWidth(0).Children(func() {

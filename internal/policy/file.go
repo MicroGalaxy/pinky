@@ -52,8 +52,11 @@ type File struct {
 	// scheduled tasks: an open unlock window may unlock a locked phone for
 	// them, and payment steps follow the normal policy rules instead of being
 	// refused outright. Default false.
-	AllowUnattended bool   `yaml:"allow_unattended,omitempty"`
-	Rules           []Rule `yaml:"rules"`
+	AllowUnattended bool `yaml:"allow_unattended,omitempty"`
+	// AllowFilePush lets agents copy files from the computer into a phone's
+	// Pinky folder without asking each time. Default false.
+	AllowFilePush bool   `yaml:"allow_file_push,omitempty"`
+	Rules         []Rule `yaml:"rules"`
 	// AlwaysAllow holds the person's "Always allow" answers to approvals
 	// (see Exemption), oldest first.
 	AlwaysAllow []Exemption `yaml:"always_allow,omitempty"`

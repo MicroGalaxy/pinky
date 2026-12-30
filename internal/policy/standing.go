@@ -23,9 +23,12 @@ import (
 // light or dark, location, language) asks under.
 const RulePhoneSettings = "Phone settings"
 
+// RuleFiles is the rule copying files to the phone's Pinky folder asks under.
+const RuleFiles = "Files"
+
 // Grant is whom and what a standing Always allow is for.
 type Grant struct {
-	Rule       string // RulePhoneSettings, RuleAppLogs or RuleInstall
+	Rule       string // RulePhoneSettings, RuleFiles, RuleAppLogs or RuleInstall
 	Agent      string // the agent's name
 	Device     string // the phone's id
 	DeviceName string // how Settings names the phone; KeepStanding only
@@ -42,7 +45,7 @@ type Grant struct {
 // standingRule reports whether a rule's Always allow is kept per agent
 // and phone.
 func standingRule(rule string) bool {
-	return rule == RulePhoneSettings || rule == RuleAppLogs || rule == RuleInstall
+	return rule == RulePhoneSettings || rule == RuleFiles || rule == RuleAppLogs || rule == RuleInstall
 }
 
 // standing reports whether an exemption is a per-agent and per-phone
@@ -54,8 +57,8 @@ func (x Exemption) standing() bool { return x.Device != "" }
 func checkStanding(x Exemption) error {
 	switch {
 	case !standingRule(x.Rule):
-		return fmt.Errorf("always_allow %q names a device: only %q, %q and %q answers name an agent and a device",
-			x.Rule, RulePhoneSettings, RuleAppLogs, RuleInstall)
+		return fmt.Errorf("always_allow %q names a device: only %q, %q, %q and %q answers name an agent and a device",
+			x.Rule, RulePhoneSettings, RuleFiles, RuleAppLogs, RuleInstall)
 	case x.Agent == "":
 		return fmt.Errorf("always_allow %q names a device but no agent", x.Rule)
 	case len(x.With) > 0:

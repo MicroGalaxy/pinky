@@ -82,7 +82,7 @@ func TestAllowTaskOnlyWhereItLasts(t *testing.T) {
 		dir := g.FilesDir("pixel")
 		writeLocal(t, dir, "plan.md", "# plan", time.Now())
 		answer(t, g, AllowTask, func(n NeedView) {
-			if n.Rule != filesRule || !n.AllowTask || n.AlwaysAllow {
+			if n.Rule != filesRule || !n.AllowTask || !n.AlwaysAllow {
 				t.Errorf("need %+v", n)
 			}
 		})

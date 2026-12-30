@@ -105,7 +105,7 @@ func (a *app) takeGatewaySettings(g Settings) {
 	for _, s := range []*Settings{&a.settings, &a.reported} {
 		s.DisableProtections = g.DisableProtections
 		s.Preset, s.HideCodes, s.VirtualCredentials, s.PhoneCredentials, s.ReadOnly = g.Preset, g.HideCodes, g.VirtualCredentials, g.PhoneCredentials, g.ReadOnly
-		s.PhoneCredentialsWithoutAsking, s.UnlockAfterRestart, s.AllowUnattended = g.PhoneCredentialsWithoutAsking, g.UnlockAfterRestart, g.AllowUnattended
+		s.PhoneCredentialsWithoutAsking, s.UnlockAfterRestart, s.AllowUnattended, s.AllowFilePush = g.PhoneCredentialsWithoutAsking, g.UnlockAfterRestart, g.AllowUnattended, g.AllowFilePush
 		s.BlockedApps = append([]BlockedApp(nil), g.BlockedApps...)
 	}
 }

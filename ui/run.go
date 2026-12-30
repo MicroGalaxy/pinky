@@ -214,8 +214,11 @@ type Settings struct {
 	// AllowUnattended lifts unattended restrictions on background and
 	// scheduled tasks (policy.File.AllowUnattended).
 	AllowUnattended bool
-	KeepDays        int
-	Record          bool
+	// AllowFilePush lets agents copy files into a phone's Pinky folder without
+	// asking each time (policy.File.AllowFilePush).
+	AllowFilePush bool
+	KeepDays      int
+	Record        bool
 	// SmallerRecordings makes each task's recording smaller when the task
 	// ends (internal/recording.Smaller); off keeps the phone's own stream.
 	SmallerRecordings bool

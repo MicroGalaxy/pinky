@@ -31257,6 +31257,64 @@ func (msgs Messages) SettingsSafetyAllowUnattendedDesc() string {
 	return Catalog.Format(msgs.locale, "settingsSafetyAllowUnattendedDesc", nil)
 }
 
+// NeedsAlwaysAllowFiles says "Always allow {agent} to copy files to {device}"
+// in the language the app shows.
+func NeedsAlwaysAllowFiles(agent string, device string) string {
+	return In(i18n.Locale()).NeedsAlwaysAllowFiles(agent, device)
+}
+
+// NeedsAlwaysAllowFiles says "Always allow {agent} to copy files to {device}"
+// in the language of msgs.
+func (msgs Messages) NeedsAlwaysAllowFiles(agent string, device string) string {
+	return Catalog.Format(msgs.locale, "needsAlwaysAllowFiles", map[string]any{"agent": agent, "device": device})
+}
+
+// PanelAlwaysAllowedFilesDetail says "{agent} no longer asks before copying files into {device}'s Pinky folder. Change it in Settings."
+// in the language the app shows.
+func PanelAlwaysAllowedFilesDetail(agent string, device string) string {
+	return In(i18n.Locale()).PanelAlwaysAllowedFilesDetail(agent, device)
+}
+
+// PanelAlwaysAllowedFilesDetail says "{agent} no longer asks before copying files into {device}'s Pinky folder. Change it in Settings."
+// in the language of msgs.
+func (msgs Messages) PanelAlwaysAllowedFilesDetail(agent string, device string) string {
+	return Catalog.Format(msgs.locale, "panelAlwaysAllowedFilesDetail", map[string]any{"agent": agent, "device": device})
+}
+
+// RuleActionFiles says "copying files"
+// in the language the app shows.
+func RuleActionFiles() string { return In(i18n.Locale()).RuleActionFiles() }
+
+// RuleActionFiles says "copying files"
+// in the language of msgs.
+func (msgs Messages) RuleActionFiles() string {
+	return Catalog.Format(msgs.locale, "ruleActionFiles", nil)
+}
+
+// SettingsSafetyAllowFilePush says "Copy files to phones without asking"
+// in the language the app shows.
+func SettingsSafetyAllowFilePush() string {
+	return In(i18n.Locale()).SettingsSafetyAllowFilePush()
+}
+
+// SettingsSafetyAllowFilePush says "Copy files to phones without asking"
+// in the language of msgs.
+func (msgs Messages) SettingsSafetyAllowFilePush() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyAllowFilePush", nil)
+}
+
+// SettingsSafetyAllowFilePushDesc says "Let agents copy files from the computer into a phone's Pinky folder without asking each time."
+// in the language the app shows.
+func SettingsSafetyAllowFilePushDesc() string {
+	return In(i18n.Locale()).SettingsSafetyAllowFilePushDesc()
+}
+
+// SettingsSafetyAllowFilePushDesc says "Let agents copy files from the computer into a phone's Pinky folder without asking each time."
+// in the language of msgs.
+func (msgs Messages) SettingsSafetyAllowFilePushDesc() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyAllowFilePushDesc", nil)
+}
+
 // SettingsSafetyDisableProtections says "Turn off all safety protections"
 // in the language the app shows.
 //

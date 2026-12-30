@@ -275,6 +275,29 @@ func (e *Engine) SetAllowUnattended(on bool) error {
 	return e.saveRulesLocked()
 }
 
+// AllowFilePush reports whether agents may copy files into a phone's Pinky
+// folder without asking each time (File.AllowFilePush).
+func (e *Engine) AllowFilePush() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.file.AllowFilePush
+}
+
+// SetAllowFilePush lets agents copy files into a phone's Pinky folder without
+// asking each time, or not, and saves the rules file.
+func (e *Engine) SetAllowFilePush(on bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.syncLocked(&e.rulesDisk); err != nil {
+		return err
+	}
+	if e.file.AllowFilePush == on {
+		return nil
+	}
+	e.file.AllowFilePush = on
+	return e.saveRulesLocked()
+}
+
 // DisableProtections reports whether all safety protections are bypassed
 // except Pinky's own apps and the phone's lock-screen passcode.
 func (e *Engine) DisableProtections() bool {

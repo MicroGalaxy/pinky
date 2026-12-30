@@ -273,3 +273,35 @@ func TestStandingInstall(t *testing.T) {
 		t.Fatalf("after taking back one: %+v", e.Exemptions())
 	}
 }
+
+func TestStandingFilesAndAllowFilePush(t *testing.T) {
+	dir := t.TempDir()
+	rules, apps := filepath.Join(dir, "rules.yaml"), filepath.Join(dir, "apps.yaml")
+	e, err := Load(rules, apps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := Grant{Rule: RuleFiles, Agent: "Claude Code", Device: "pixel", DeviceName: "Pixel 9"}
+	if !e.CanKeepStanding(g) {
+		t.Fatal("CanKeepStanding(RuleFiles) = false")
+	}
+	if _, err := e.KeepStanding(g); err != nil {
+		t.Fatal(err)
+	}
+	if !e.Standing(g) || e.Standing(Grant{Rule: RuleFiles, Agent: "Codex", Device: "pixel"}) {
+		t.Fatal("Standing(RuleFiles) mismatch")
+	}
+	if e.AllowFilePush() {
+		t.Fatal("AllowFilePush on by default")
+	}
+	if err := e.SetAllowFilePush(true); err != nil {
+		t.Fatal(err)
+	}
+	e2, err := Load(rules, apps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e2.AllowFilePush() || !e2.Standing(g) {
+		t.Fatalf("after reload: AllowFilePush=%v Standing=%v", e2.AllowFilePush(), e2.Standing(g))
+	}
+}
