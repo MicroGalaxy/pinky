@@ -59,6 +59,15 @@ type AgentInfo struct {
 	// own agent that ran by itself. An unlock window never unlocks the
 	// phone for it (unlockwindow.go). Only Pinky's MCP server sets it.
 	Unattended bool
+	// Owner is, for a session of Pinky's own agent (Pilot) doing a task
+	// another agent handed it, the MCP session that handed it over, or that
+	// carried it on last: a Stop and the person's answer to it hold for
+	// both (afterstop.go). nil for every other session.
+	Owner *Session
+	// PersonContinued marks a session with an Owner that the person started
+	// themself, by continuing the task in Pinky: the Stops before it do not
+	// hold it, though they still hold its Owner.
+	PersonContinued bool
 }
 
 // Status is the outcome of a call, from DESIGN.md's Results table.
@@ -143,6 +152,9 @@ type Result struct {
 	Switches   []SwitchView // phone_device
 	About      *PhoneAbout  // phone_device's read: the phone's model, system, battery and storage
 
+	// idleReturn stops a batch before it can act on a screen the person
+	// may have changed. The agent needs to see this result first.
+	idleReturn bool
 	// outOfTime: the call's budget ran out before the screen could be
 	// read (outOfTimeBeforeAction, outOfTimeAfterAction).
 	outOfTime bool
@@ -354,17 +366,15 @@ type Session struct {
 	id      string
 	agent   AgentInfo
 	started time.Time
-	seq     uint64 // the order sessions opened in
+	seq     uint64 // the order MCP sessions opened in
 
 	// Guarded by Gateway.mu.
 	leases    map[string]*lease // by device id
-	barred    map[string]bool   // devices the person stopped this session on
 	pausedOn  map[string]bool   // devices whose lease ended as the person paused them (pause.go)
 	used      []string          // every device it leased
 	closed    bool
-	stopped   bool     // the person pressed Stop all
-	successor *Session // the newer session that continued its last lease (resume.go)
-	// shared is set once the session showed two tasks at once: several
+	successor *Session // the newer MCP session that continued its last lease (resume.go)
+	// shared is set once the MCP session showed two tasks at once: several
 	// conversations of its client may use it, so its calls must name their
 	// phone (shared.go).
 	shared bool
@@ -375,8 +385,8 @@ func (g *Gateway) OpenSession(a AgentInfo) *Session {
 	if strings.TrimSpace(a.Name) == "" {
 		a.Name = "Agent"
 	}
-	s := &Session{g: g, id: history.NewID("s_"), agent: a, started: time.Now(),
-		leases: map[string]*lease{}, barred: map[string]bool{}}
+	s := &Session{g: g, id: history.NewID("s_"), agent: a, started: stamp(), // ordered against Stops (clock.go)
+		leases: map[string]*lease{}}
 	g.mu.Lock()
 	g.sessionSeq++
 	s.seq = g.sessionSeq
@@ -422,8 +432,17 @@ func (s *Session) end(outcome string, keep bool) {
 	if len(kept) > 0 {
 		g.noteNewerSharedLocked(s)
 	}
+	owner := s.owner()
+	inUse := g.ownerInUseLocked(owner)
 	g.mu.Unlock()
-	gone := g.approvals.WithdrawWhere(func(i approval.Info) bool { return i.Binding.Session == s.id && !kept[i.Binding.Lease] }, "the agent disconnected")
+	gone := g.approvals.WithdrawWhere(func(i approval.Info) bool {
+		if i.Kind == approval.KindAfterStop {
+			// It asks for the session and the tasks it handed over alike:
+			// it goes with the last of them.
+			return i.Binding.Session == owner.id && !inUse
+		}
+		return i.Binding.Session == s.id && !kept[i.Binding.Lease]
+	}, "the agent disconnected")
 	g.closePendingSteps(gone, "withdrawn")
 	g.recordSession(s)
 }
@@ -452,10 +471,10 @@ func (s *Session) acquireFor(ref string, input bool) (*lease, *Result) {
 	if ref != "" {
 		d := g.findDeviceLocked(ref)
 		if d == nil {
-			return nil, errResult(ErrInvalidArgument, "No phone matches %q. Connected phones: %s.", ref, g.deviceListLocked())
+			return nil, errResult(ErrInvalidArgument, "No phone matches %q. Connected phones:%s", ref, g.deviceListLocked())
 		}
-		if g.barredLocked(s, d) {
-			return nil, statusResult(StatusStopped, "The person stopped the task on %s and its lease is gone. End the task.", d.name())
+		if st, stop := g.stopStateLocked(s, d.id); st != stopNone || g.removedLocked(s) {
+			return nil, g.stoppedResultLocked(s, d, st, stop)
 		}
 		if g.paused[d.id] {
 			return nil, pausedResult(d.name())
@@ -474,6 +493,9 @@ func (s *Session) acquireFor(ref string, input bool) (*lease, *Result) {
 			return nil, g.sharedResultLocked(s)
 		}
 		ds := g.adoptableLocked(s, "")
+		if res := g.ambiguousStopLocked(s, ds); res != nil {
+			return nil, res
+		}
 		if len(s.leases) == 0 && len(ds) == 1 {
 			// A newer session of an agent that resumes: the one phone its
 			// older sessions left.
@@ -481,8 +503,11 @@ func (s *Session) acquireFor(ref string, input bool) (*lease, *Result) {
 		}
 		switch len(s.leases) {
 		case 0:
-			if g.stoppedLocked(s) {
-				return nil, statusResult(StatusStopped, "The person pressed Stop and the lease is gone. End the task.")
+			if msg := g.strayStopNoticesLocked(s); msg != "" && !g.removedLocked(s) {
+				return nil, statusResult(StatusStopped, "%s", msg)
+			}
+			if g.removedLocked(s) || g.stopLeftLocked(s) {
+				return nil, statusResult(StatusStopped, "The user pressed Stop and the lease is gone. End the task.")
 			}
 			if d := g.pausedLeaseLocked(s); d != nil {
 				return nil, pausedResult(d.name())
@@ -531,6 +556,14 @@ func (g *Gateway) finish(l *lease, r *Result) *Result {
 	name := l.dev.name()
 	note := l.bgNote
 	l.bgNote = ""
+	var told []approval.Info
+	if l.autoNotice || r.idleReturn {
+		var unanswered bool
+		told, unanswered = g.forgetIdleAnswerLocked(l)
+		note = joinNote(note, idleNotice(unanswered || r.idleReturn))
+		r.idleReturn = true
+		l.autoNotice = false
+	}
 	if r.Screen != nil {
 		if n := g.unplacedNoteLocked(l, r.Screen); n != "" {
 			r.unplaced = n
@@ -538,6 +571,7 @@ func (g *Gateway) finish(l *lease, r *Result) *Result {
 		}
 	}
 	g.mu.Unlock()
+	g.settleForgotten(told)
 	if note != "" {
 		r.Message = joinNote(r.Message, note)
 	}
@@ -550,7 +584,7 @@ func (g *Gateway) finish(l *lease, r *Result) *Result {
 	}
 	if ended && by == OutcomeStopped && r.Status != StatusStopped {
 		ran := r.Status == StatusSettled || r.Status == StatusUncertain
-		r = statusResult(StatusStopped, "The person pressed Stop; the lease is gone. End the task.")
+		r = statusResult(StatusStopped, stoppedNow)
 		if ran {
 			r.Message += " The last action may have happened before the stop."
 		}
@@ -600,12 +634,43 @@ func (g *Gateway) deviceListLocked() string {
 		default:
 			state = "offline"
 		}
-		out = append(out, fmt.Sprintf("%s (device %q, %s)", d.name(), d.id, state))
+		out = append(out, PhoneLine(d.name(), d.info, d.id, state))
 	}
 	if len(out) == 0 {
-		return "none"
+		return " none"
 	}
-	return strings.Join(out, ", ")
+	return "\n- " + strings.Join(out, "\n- ")
+}
+
+// PhoneLine is one phone in an agent's list of phones, as in
+// `iPhone 17 Pro (Simulator, device "6DCB…", online)`: a virtual phone
+// says so, for the agent to tell it from the person's real phones.
+func PhoneLine(name string, info driver.Info, id, state string) string {
+	if kind := virtualKind(info); kind != "" {
+		return fmt.Sprintf("%s (%s, device %q, %s)", name, kind, id, state)
+	}
+	return fmt.Sprintf("%s (device %q, %s)", name, id, state)
+}
+
+// virtualKind is "Simulator" or "emulator" for a virtual phone, "" for a
+// real one.
+func virtualKind(info driver.Info) string {
+	switch {
+	case !info.Virtual:
+		return ""
+	case info.Platform == driver.Android:
+		return "emulator"
+	}
+	return "Simulator"
+}
+
+// labelLocked is the phone's name for an agent, with what it is when
+// virtual: "iPhone 17 Pro (Simulator)". The caller holds g.mu.
+func labelLocked(d *device) string {
+	if kind := virtualKind(d.info); kind != "" {
+		return d.name() + " (" + kind + ")"
+	}
+	return d.name()
 }
 
 // notSeenHelp is what an agent can tell the person about a phone not seen
@@ -700,14 +765,15 @@ func (s *Session) Connect(ctx context.Context, req ConnectRequest) *Result {
 		if d = g.findDeviceLocked(req.Device); d == nil {
 			list := g.deviceListLocked()
 			g.mu.Unlock()
-			return errResult(ErrInvalidArgument, "No phone matches %q. Connected phones: %s.", req.Device, list)
+			return errResult(ErrInvalidArgument, "No phone matches %q. Connected phones:%s", req.Device, list)
 		}
 	} else if d = g.taskPhoneLocked(s, title); d == nil {
 		// No phone runs this task: the one that is online, or with none,
-		// the one that waits for a step (connecting to it says which
-		// step). The session's phone for another task is no default, as
-		// that task may be another conversation's (shared.go).
-		var online, waiting, paused []*device
+		// the one Pinky is opening (below), or the one that waits for a
+		// step (connecting to it says which step). The session's phone for
+		// another task is no default, as that task may be another
+		// conversation's (shared.go).
+		var online, opening, waiting, paused []*device
 		for _, x := range g.devices {
 			switch {
 			case g.paused[x.id]:
@@ -718,7 +784,12 @@ func (s *Session) Connect(ctx context.Context, req ConnectRequest) *Result {
 				// Found on Wi-Fi, and maybe not the person's (wifi.go).
 			case waitsForStep(x.info.State):
 				waiting = append(waiting, x)
+			case comingLocked(x):
+				opening = append(opening, x)
 			}
+		}
+		if len(online) == 0 {
+			online = opening
 		}
 		if len(online) == 0 {
 			online = waiting
@@ -737,24 +808,53 @@ func (s *Session) Connect(ctx context.Context, req ConnectRequest) *Result {
 			list := g.deviceListLocked()
 			note := g.otherTasksNoteLocked(s, title)
 			g.mu.Unlock()
-			return errResult(ErrInvalidArgument, "%s", joinNote(fmt.Sprintf("Several phones are connected: %s. Pass device.", list), note))
+			return errResult(ErrInvalidArgument, "%s", joinNote(fmt.Sprintf("Several phones are connected:%s\nPass device.", list), note))
 		}
 	}
 	if g.paused[d.id] {
 		g.mu.Unlock()
 		return pausedResult(d.name())
 	}
-	if s.barred[d.id] || s.stopped {
+	if st, stop := g.stopStateLocked(s, d.id); st == stopRefused || g.removedLocked(s) {
+		card := ""
+		if stop != nil {
+			card = stop.on(d.id).card
+		}
+		res := g.stoppedResultLocked(s, d, st, stop)
 		g.mu.Unlock()
-		return statusResult(StatusStopped, "The person stopped this agent's task on %s; this session may not use it again. End the task.", d.name())
-	}
-	if g.barredLocked(s, d) {
+		return s.refusedAfterStop(req.ApprovalID, d, card, res)
+	} else if st == stopAsk {
 		g.mu.Unlock()
-		return statusResult(StatusStopped, "The person stopped %s's task on %s, so it may not use the phone until %s after the Stop. End the task.",
-			s.agent.Name, d.name(), approval.Human(stopHold))
+		if s.agent.Unattended {
+			return statusResult(StatusStopped, "The user stopped this agent's task on %s. End the task.", d.name())
+		}
+		if res := s.approveAfterStop(ctx, req.Call, d, title); res != nil {
+			return res
+		}
+		// Re-run Connect from the start: phone state may have changed while waiting.
+		req.ApprovalID = ""
+		return s.Connect(ctx, req)
 	}
 	if !d.online && !waitsForStep(d.info.State) {
+		// Just plugged in, a Simulator that just booted, or Pinky itself
+		// just started: the call waits for the phone Pinky is opening, as
+		// a task's calls do (gateOnce), leaving its first read the time
+		// firstScreen does.
+		wctx, cancel := ctx, context.CancelFunc(func() {})
+		if dl, ok := budgetDeadline(ctx); ok {
+			wctx, cancel = context.WithDeadline(ctx, dl.Add(-switchReserve))
+		}
+		g.waitComingLocked(wctx, d)
+		cancel()
+		if d.online || waitsForStep(d.info.State) {
+			g.mu.Unlock()
+			// From the start: anything may have changed meanwhile.
+			return s.Connect(ctx, req)
+		}
 		msg := g.offlineMessageLocked(d)
+		if comingLocked(d) {
+			msg = fmt.Sprintf("Pinky is still connecting to %s. Nothing was done; try again in a few seconds.", d.name())
+		}
 		g.mu.Unlock()
 		return errResult(ErrDeviceOffline, "%s", msg)
 	}
@@ -833,6 +933,31 @@ func (s *Session) Connect(ctx context.Context, req ConnectRequest) *Result {
 		return res
 	}
 	return sharedNote(withNote(readOnlyNote(withUnknownApps(g.firstScreen(ctx, l), unknown), req.ReadOnly), note), shared)
+}
+
+// comingLocked reports whether a phone that is offline is about to be
+// online: Pinky opens it, however long that takes, or it moves between its
+// connections. The caller holds g.mu.
+func comingLocked(d *device) bool {
+	return d.opening && d.info.State == driver.StateOnline || time.Now().Before(backBy(d))
+}
+
+// waitComingLocked waits for a phone that is about to be online
+// (comingLocked), until ctx ends. The caller holds g.mu, which it gives up
+// meanwhile.
+func (g *Gateway) waitComingLocked(ctx context.Context, d *device) {
+	for !d.online && comingLocked(d) && ctx.Err() == nil {
+		ch := d.wake
+		g.mu.Unlock()
+		t := time.NewTimer(time.Second) // a move that runs out wakes nobody
+		select {
+		case <-ch:
+		case <-t.C:
+		case <-ctx.Done():
+		}
+		t.Stop()
+		g.mu.Lock()
+	}
 }
 
 // waitingLocked reports whether a phone is connected but not open because
@@ -1204,7 +1329,7 @@ func (g *Gateway) firstScreen(ctx context.Context, l *lease) *Result {
 	}
 	if waitingLocked(l.dev) {
 		res := setupResultLocked(l.dev, fmt.Sprintf("Connected to %s for “%s”. The phone is connected but waits for a step before Pinky can use it.",
-			l.dev.name(), l.task.title))
+			labelLocked(l.dev), l.task.title))
 		res.Task = l.task.id
 		g.mu.Unlock()
 		return g.finish(l, res)
@@ -1254,8 +1379,8 @@ func (g *Gateway) firstScreen(ctx context.Context, l *lease) *Result {
 	g.startShot(l.dev, cur)
 	res.Status = StatusSettled
 	res.Task = l.task.id
-	res.Message = fmt.Sprintf("Connected to %s for “%s”.", l.dev.name(), l.task.title)
 	g.mu.Lock()
+	res.Message = fmt.Sprintf("Connected to %s for “%s”.", labelLocked(l.dev), l.task.title)
 	person := l.dev.person
 	onBG := l.bg != nil
 	l.unplaced = false // a client connecting again hears of them again
@@ -1511,10 +1636,16 @@ func (s *Session) Release(ctx context.Context, req ReleaseRequest) *Result {
 			g.mu.Unlock()
 			return res
 		}
+		var candidates []*device
 		if len(s.leases) == 0 {
-			for _, d := range g.adoptableLocked(s, "") {
-				g.adoptLocked(s, d, "")
-			}
+			candidates = g.adoptableLocked(s, "")
+		}
+		if res := g.ambiguousStopLocked(s, candidates); res != nil {
+			g.mu.Unlock()
+			return res
+		}
+		for _, d := range candidates {
+			g.adoptLocked(s, d, "")
 		}
 		for _, l := range s.leases {
 			ls = append(ls, l)
@@ -1729,12 +1860,27 @@ func (s *Session) Observe(ctx context.Context, req ObserveRequest) *Result {
 }
 
 // waitChange waits until the screen differs from what the agent last saw
-// and settles, or until wait passes.
+// and settles, or until wait passes. It compares what the element tree says,
+// as text read by OCR differs a little from read to read. OCR changes the
+// rest of a read too (an iPhone's keyboard, elements only the picture shows),
+// so only reads of one kind are compared: the first here has OCR, as the
+// agent's had, and once it matches, one without, which is quicker, is what
+// the later ones are compared with. A screen whose tree says next to nothing
+// is read and compared with OCR throughout.
 func (g *Gateway) waitChange(ctx context.Context, l *lease, wait time.Duration, progress Progress) {
 	g.mu.Lock()
 	base := l.baseline
 	wake := l.dev.wake
 	g.mu.Unlock()
+	byText := base != nil && hasOCR(base) && (sparseTree(base) || len(withoutOCR(base).Elements) == 0 ||
+		base.AppHidden || base.TreeTooSlow || base.Unsettled)
+	same := func(view *screen.Screen) bool {
+		if byText {
+			return body(view) == body(base)
+		}
+		return body(withoutOCR(view)) == body(withoutOCR(base))
+	}
+	ocr, rebase := true, false
 	start := time.Now()
 	deadline := start.Add(wait)
 	lastProgress := start
@@ -1742,20 +1888,37 @@ func (g *Gateway) waitChange(ctx context.Context, l *lease, wait time.Duration, 
 		if !sleepCtx(ctx, g.opt.PollInterval, wake) {
 			return
 		}
-		cur, err := g.observe(ctx, l.dev, false)
+		cur, err := g.observe(ctx, l.dev, ocr)
 		if err != nil {
 			return
 		}
 		view, _ := g.agentView(l, cur)
-		if base == nil || body(view) != body(base) {
+		switch {
+		case rebase:
+			base, rebase = view, false
+		case base == nil || !same(view):
 			g.settle(ctx, l.dev, g.opt.SettleMax)
 			return
+		case ocr && !byText:
+			ocr, rebase = false, true
 		}
 		if progress != nil && time.Since(lastProgress) >= 5*time.Second {
 			lastProgress = time.Now()
 			progress(time.Since(start).Seconds(), wait.Seconds(), "Waiting for the screen to change")
 		}
 	}
+}
+
+// withoutOCR is s without the lines read by OCR.
+func withoutOCR(s *screen.Screen) *screen.Screen {
+	cp := *s
+	cp.Elements = make([]screen.Element, 0, len(s.Elements))
+	for _, e := range s.Elements {
+		if e.Source != screen.SourceOCR {
+			cp.Elements = append(cp.Elements, e)
+		}
+	}
+	return &cp
 }
 
 // WaitFor implements phone_wait_for.
@@ -2208,7 +2371,7 @@ func (s *Session) Handoff(ctx context.Context, req HandoffRequest) *Result {
 			// The approval center forgot the answer, or keeps it for the
 			// session before a newer one that continues the task: the lease
 			// has it.
-			if r, ok := g.takeAnswer(ctx, l, id); ok {
+			if r, ok := g.takeAnswer(ctx, l, id, reason); ok {
 				return r
 			}
 			if res.Error != "" {
@@ -2225,7 +2388,7 @@ func (s *Session) Handoff(ctx context.Context, req HandoffRequest) *Result {
 		}
 	}
 	if id == "" {
-		if r, ok := g.takeAnswer(ctx, l, ""); ok {
+		if r, ok := g.takeAnswer(ctx, l, "", reason); ok {
 			return r
 		}
 	}
@@ -2253,10 +2416,13 @@ func (s *Session) Handoff(ctx context.Context, req HandoffRequest) *Result {
 				return g.finish(l, res)
 			}
 		}
+		// A request opened during a timed takeover waits for its return.
+		// If the agent asked first, the person must hand back manually.
+		app := g.appName(l.dev)
+		g.mu.Lock()
 		info = g.approvals.Open(approval.Request{Kind: approval.KindHandoff, Binding: b, Rule: "Handoff",
 			Title: reason, Detail: fmt.Sprintf("%s · %s", s.agent.Name, l.task.title), Agent: s.agent.Name,
-			TaskID: l.task.id, DeviceName: l.dev.name(), App: g.appName(l.dev), Timeout: g.opt.HandoffTimeout})
-		g.mu.Lock()
+			TaskID: l.task.id, DeviceName: l.dev.name(), App: app, Timeout: g.opt.HandoffTimeout})
 		g.quietLocked(l.dev, quietHandoff, true)
 		if moved != "" {
 			l.movedFor, l.movedNote = info.ID, moved
@@ -2326,21 +2492,61 @@ func (s *Session) Handoff(ctx context.Context, req HandoffRequest) *Result {
 		tell(false)
 		return g.finish(l, g.pendingResult(l, info))
 	case out.State == approval.Withdrawn:
+		if out.Reason == "expired" {
+			// Another call of the agent told it of the automatic return
+			// just before this one woke (forgetIdleAnswerLocked).
+			if r, ok := g.takeAnswer(ctx, l, info.ID, reason); ok {
+				return r
+			}
+		}
 		g.closeStep(info.ID, string(StatusDenied), 0)
 		tell(true)
+		g.mu.Lock()
+		if out.Reason == "expired" && l.dev.person {
+			// They handed back, and took over again before this call heard
+			// of it (takeOver forgot the answer): nobody refused anything.
+			out.Reason = reasonTookOver
+		}
+		g.mu.Unlock()
 		return g.finish(l, g.withdrawnResult(l, out))
 	}
 	g.recordDecision(info, out)
 	tell(true)
 	g.mu.Lock()
-	l.answer = nil // this call returns it
+	automatic := false
+	if l.answer != nil && l.answer.id == info.ID {
+		automatic, l.answer = l.answer.automatic, nil
+	}
 	g.mu.Unlock()
+	asked := info.Title
+	if req.ApprovalID == info.ID {
+		asked = "" // it asks for this very answer, in whatever words
+	}
 	if out.Decision == approval.Deny {
 		g.closeStep(info.ID, string(StatusDenied), out.Waited)
-		return g.finish(l, &Result{Status: StatusDenied, Note: denyNote(out), Message: "The person declined the handoff."})
+		msg := "The person declined the handoff."
+		if out.TimedOut {
+			msg = "The handoff ended without an answer."
+		}
+		return answersEarlier(g.finish(l, &Result{Status: StatusDenied, Note: denyNote(out), Message: msg}), asked, reason)
 	}
 	g.closeStep(info.ID, string(StatusSettled), out.Waited)
-	return g.handedBackResult(ctx, l, out.Note)
+	return answersEarlier(g.handedBackResult(ctx, l, out.Note, automatic), asked, reason)
+}
+
+// answersEarlier says in r, the person's answer to a handoff that asked
+// for asked, that a call which asks for reason got the answer to another
+// request: the person never saw this one. An agent that asked them to sign
+// in and then for an address must not take "signed in" for the address. It
+// still gets the answer, as it may have lost the approval_id and ask for
+// the same in other words.
+func answersEarlier(r *Result, asked, reason string) *Result {
+	if asked == "" || asked == reason {
+		return r
+	}
+	r.Message = strings.TrimSpace(fmt.Sprintf("This is about your earlier request, “%s”. The person has not seen this new one: "+
+		"if you still need it, call phone_handoff again. %s", asked, r.Message))
+	return r
 }
 
 // answerHandoff gives the person's answer to the lease's open handoff id:
@@ -2350,24 +2556,30 @@ func (s *Session) Handoff(ctx context.Context, req HandoffRequest) *Result {
 // (lease.answer), for as long as the lease lasts: an idle lease ends
 // Options.IdleTimeout after the answer.
 func (g *Gateway) answerHandoff(l *lease, id string, d approval.Decision, note string) error {
-	// Kept before the answer wakes a waiting call, which takes it back.
 	g.mu.Lock()
-	prev := l.answer
-	l.answer = &handoffAnswer{id: id, declined: !d.Allows(), note: note}
+	err := g.answerHandoffLocked(l, id, d, note, false)
 	g.mu.Unlock()
-	if err := g.approvals.Decide(id, d, note); err != nil {
-		g.mu.Lock()
-		if l.answer != nil && l.answer.id == id {
-			l.answer = prev
-		}
-		g.mu.Unlock()
+	if err != nil {
 		return err
 	}
-	g.mu.Lock()
-	l.lastUsed = time.Now()
-	g.mu.Unlock()
 	if info, _ := g.approvals.Get(id); info.ID != "" {
 		g.handoffAnswered(info)
+	}
+	return nil
+}
+
+// Serialize the decision, its origin and the control change with takeover.
+// A waiting call must acquire g.mu before it can collect the answer.
+func (g *Gateway) answerHandoffLocked(l *lease, id string, d approval.Decision, note string, automatic bool) error {
+	if err := g.approvals.Decide(id, d, note); err != nil {
+		return err
+	}
+	asked, _ := g.approvals.Get(id)
+	l.answer = &handoffAnswer{id: id, reason: asked.Title, declined: !d.Allows(), note: note, automatic: automatic}
+	l.lastUsed = time.Now()
+	if !d.Allows() {
+		// An explicit decline keeps control with the person.
+		l.handBackAt = time.Time{}
 	}
 	return nil
 }
@@ -2375,8 +2587,9 @@ func (g *Gateway) answerHandoff(l *lease, id string, d approval.Decision, note s
 // takeAnswer returns, with ok, the person's answer to a handoff that no
 // call picked up (lease.answer), to a phone_handoff that asks for it: one
 // with that handoff's approval_id, or without one. An answer given while
-// no handoff was open goes to either.
-func (g *Gateway) takeAnswer(ctx context.Context, l *lease, id string) (res *Result, ok bool) {
+// no handoff was open goes to either. A call without the id, which asks
+// for reason, hears when the person answered without having seen it.
+func (g *Gateway) takeAnswer(ctx context.Context, l *lease, id, reason string) (res *Result, ok bool) {
 	g.mu.Lock()
 	a := l.answer
 	if a == nil || (id != "" && a.id != "" && a.id != id) {
@@ -2395,12 +2608,26 @@ func (g *Gateway) takeAnswer(ctx context.Context, l *lease, id string) (res *Res
 		}
 	}
 	if a.declined {
-		return g.finish(l, &Result{Status: StatusDenied, Note: a.note, Message: "The person declined the handoff."}), true
+		res = g.finish(l, &Result{Status: StatusDenied, Note: a.note, Message: "The person declined the handoff."})
+	} else {
+		res = g.handedBackResult(ctx, l, a.note, a.automatic)
 	}
-	return g.handedBackResult(ctx, l, a.note), true
+	switch {
+	case id != "":
+	case a.id == "":
+		res.Message = strings.TrimSpace(res.Message + " The person handed back before this request and has not seen it: " +
+			"if it asks for more than control of the phone, call phone_handoff again.")
+	default:
+		res = answersEarlier(res, a.reason, reason)
+	}
+	return res, true
 }
 
-func (g *Gateway) handedBackResult(ctx context.Context, l *lease, note string) *Result {
+func (g *Gateway) handedBackResult(ctx context.Context, l *lease, note string, automatic bool) *Result {
+	if automatic {
+		// Do not wake or unlock a phone that has gone dark since the check.
+		return g.finish(l, &Result{Status: StatusSettled, idleReturn: true})
+	}
 	g.mu.Lock()
 	if waitingLocked(l.dev) {
 		res := setupResultLocked(l.dev, fmt.Sprintf("The person handed control back, but %s still waits for a step before Pinky can use it.", l.dev.name()))
@@ -2438,7 +2665,7 @@ func (g *Gateway) handedBackResult(ctx context.Context, l *lease, note string) *
 }
 
 // unlockedHandoffResult answers at once a phone_handoff that asked for
-// nothing but the unlock, which an unlock window did (r), with the screen.
+// nothing but the unlock, which Pinky did (r), with the screen.
 func (g *Gateway) unlockedHandoffResult(ctx context.Context, l *lease, r windowResult) *Result {
 	g.settleOwed(ctx, l.dev)
 	cur, err := g.readBack(ctx, l)
@@ -2448,13 +2675,18 @@ func (g *Gateway) unlockedHandoffResult(ctx context.Context, l *lease, r windowR
 	res := g.screenResult(l, cur, true)
 	g.startShot(l.dev, cur)
 	res.Status = StatusSettled
-	res.Message = "Pinky unlocked the phone with its saved PIN, as the person allows for now. Nobody was asked; go on with the task."
-	if r == windowNoNeed {
+	how := "Pinky unlocked the phone with its saved PIN"
+	res.Message = how + ", as the person allows for now. Nobody was asked; go on with the task."
+	switch r {
+	case windowNoNeed:
 		res.Message = "The phone is no longer locked. Nobody was asked; go on with the task."
+	case windowOpened:
+		how = "Pinky unlocked the phone, which asks for no PIN"
+		res.Message = how + ". Nobody was asked; go on with the task."
 	}
 	if cur.Locked {
 		res.Status = StatusLocked
-		res.Message = "Pinky unlocked the phone with its saved PIN, but it is locked again. Call phone_handoff so the person can unlock it."
+		res.Message = how + ", but it is locked again. Call phone_handoff so the person can unlock it."
 	}
 	return g.finish(l, res)
 }
@@ -2552,7 +2784,7 @@ func (s *Session) Batch(ctx context.Context, req BatchRequest) *Result {
 			longest = max(longest, time.Since(start))
 		}
 		out.Steps = append(out.Steps, r)
-		if r.IsError() || r.Status != StatusSettled || r.unchanged || r.cut || (r.Matched != nil && !*r.Matched) {
+		if r.stopBatch() || r.unchanged || r.cut || (r.Matched != nil && !*r.Matched) {
 			break
 		}
 	}
@@ -2575,6 +2807,13 @@ func (s *Session) Batch(ctx context.Context, req BatchRequest) *Result {
 		// condition or until is refused (Session.Act).
 		out.Message = fmt.Sprintf("Stopped at step %d of %d, which waits for the person: to go on, repeat the batch from step %d on, with approval_id %q on that step.",
 			n, total, n, last.ApprovalID)
+	case last.idleReturn && (n < total || last.Status == StatusStale):
+		from := n + 1
+		if last.Status == StatusStale {
+			from = n // it did nothing either
+		}
+		out.Message = fmt.Sprintf("Stopped at step %d of %d: the person had the phone before it, so the screen may have changed. Not done: %s.",
+			n, total, stepSpan(from, total))
 	case n < total && last.unchanged:
 		out.Message = fmt.Sprintf("Stopped at step %d of %d: the switch it tapped is as it was. Not done: %s.",
 			n, total, stepSpan(n+1, total))
@@ -2588,6 +2827,11 @@ func (s *Session) Batch(ctx context.Context, req BatchRequest) *Result {
 		out.Message = fmt.Sprintf("Stopped at step %d of %d.", n, total)
 	}
 	return g.finish(l, out)
+}
+
+// stopBatch also applies between the individual swipes of one step.
+func (r *Result) stopBatch() bool {
+	return r.IsError() || r.Status != StatusSettled || r.idleReturn
 }
 
 // stepSpan names steps from to to: "step 3" or "steps 1-2".

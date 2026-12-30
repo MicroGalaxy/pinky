@@ -33,11 +33,11 @@ type Provider struct {
 	// (an iOS_DDI folder in it), looked in before Xcode's; "" for none.
 	DiskImageDir string
 
-	// WiFiMux lets the provider run a usbmuxd of its own to find phones on
-	// Wi-Fi (netmux.go): on Linux and Windows, whose usbmuxd lists them there
-	// not at all or only while they are on a cable too, and on macOS for a
-	// phone whose own Personal Hotspot the Mac is on, where Apple's does not
-	// reach it. Only the app's provider sets it: it points go-ios, for the
+	// WiFiMux lets the provider run a usbmuxd of its own for phones the
+	// system's does not list (netmux.go): on Linux and Windows for phones on
+	// Wi-Fi, which theirs lists not at all or only while they are on a cable
+	// too, and on macOS for a phone whose own Personal Hotspot the Mac is on
+	// and for the virtual iPhones of vphone 3.x (vphone.go). Only the app's provider sets it: it points go-ios, for the
 	// whole process, at that usbmuxd, which then carries every connection to
 	// an iPhone.
 	WiFiMux bool
@@ -174,7 +174,9 @@ type ddiCheck struct {
 
 // NewProvider returns an iOS provider.
 func NewProvider() *Provider {
-	return &Provider{ddi: map[string]ddiCheck{}, known: map[string]known{}, setup: probeServices, legacySetup: probeLegacyServices}
+	p := &Provider{ddi: map[string]ddiCheck{}, known: map[string]known{}, setup: probeServices, legacySetup: probeLegacyServices}
+	p.prep.pairsHere = p.onVphone
+	return p
 }
 
 // Platform implements driver.Provider.
@@ -187,9 +189,16 @@ func (p *Provider) List(ctx context.Context) ([]driver.Info, error) {
 	// The search for phones on their own Personal Hotspot ends once this
 	// Mac has left it (netmux.go).
 	p.leaveHotspot()
+	// vphone 3.x machines, whose usbmuxd is their own (vphone.go).
+	p.vphoneMux()
 	list, ok, err := p.listUsbmuxd()
 	if !ok {
 		return nil, err // nil without usbmuxd: CheckHost says what to install
+	}
+	if err := ctx.Err(); err != nil {
+		// Out of time before any phone was asked: that says nothing about
+		// them (GitHub issue #479).
+		return nil, err
 	}
 	entries := p.entries(list)
 	p.noteWiFiListing(entries)
@@ -329,7 +338,12 @@ func (p *Provider) inspected(ctx context.Context, e goios.DeviceEntry) driver.In
 	}
 	info := inspect(ctx, e)
 	if ctx.Err() != nil {
-		return info // cut short; do not remember it
+		// Cut short; do not remember it. What the phone was before still
+		// holds, rather than that it does not answer.
+		if ok && k.key == key {
+			return k.info
+		}
+		return info
 	}
 	p.mu.Lock()
 	if p.known == nil {

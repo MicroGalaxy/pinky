@@ -35,11 +35,12 @@ type mirror struct {
 	gen     int
 	cancel  context.CancelFunc
 	player  *video.Player
-	bitmap  *mg.Bitmap   // the picture at its own size
-	frame   *video.Frame // the picture the bitmap shows
-	visible video.YUV    // the unpadded view of the frame, sharing its planes and strides
-	state   string       // "connecting", "playing", "failed", "still" (held: no stream, the last picture kept)
-	opening bool         // a try to open the stream is under way
+	bitmap  *mg.Bitmap      // the picture at its own size
+	frame   *video.Frame    // the picture the bitmap shows
+	visible video.YUV       // the unpadded view of the frame, sharing its planes and strides
+	panel   image.Rectangle // sideways panel inside the encoded frame, empty on normal displays
+	state   string          // "connecting", "playing", "failed", "still" (held: no stream, the last picture kept)
+	opening bool            // a try to open the stream is under way
 	err     error
 	retry   time.Time
 	used    int
@@ -213,6 +214,7 @@ const hideSettle = time.Second
 func (a *app) mainHid() {
 	a.hidAt = time.Now()
 	a.closeMirrors()
+	a.leaveHiddenScreens(true)
 	time.AfterFunc(hideSettle, func() { a.post(func() {}) })
 }
 
@@ -453,8 +455,12 @@ func (m *mirror) hold() {
 }
 
 func (m *mirror) close() {
-	logf("pinky: mirror %s: closed", m.id)
-	m.a.logInfo(fmt.Sprintf("pinky: mirror %s: closed", m.id))
+	// One that never opened a stream has nothing to say: a window nobody
+	// sees makes and drops such mirrors at every build.
+	if m.gen > 0 {
+		logf("pinky: mirror %s: closed", m.id)
+		m.a.logInfo(fmt.Sprintf("pinky: mirror %s: closed", m.id))
+	}
 	m.closed = true
 	if m.cancel != nil {
 		m.cancel()
@@ -775,6 +781,7 @@ func (a *app) mirrorView(c *mg.Context, m *mirror, d gateway.DeviceView, t *gate
 				if m.screenW > 0 && m.screenH > 0 && m.screenW <= f.YUV.Width && m.screenH <= f.YUV.Height {
 					m.visible.Width, m.visible.Height = m.screenW, m.screenH
 				}
+				m.panel = yddPanel(d.Info, m.agent, f.Turn, &m.visible)
 				m.bitmap = showPlanes(m.bitmap, &m.visible)
 				m.halves.next(&m.visible)
 				w, h := m.visible.Width, m.visible.Height
@@ -799,8 +806,7 @@ func (a *app) mirrorView(c *mg.Context, m *mirror, d gateway.DeviceView, t *gate
 		// A still, or a still opening its stream again, shows the picture
 		// it holds: halved as often as this surface's pixels need.
 		if m.bitmap != nil && (m.state == "playing" || m.state == "still" || m.state == "connecting") {
-			bm, src := m.halves.pictureFor(m.bitmap, m.turn, r, pt.Scale())
-			pt.Clip(r, radius, func() { drawTurned(pt, bm, src, r, m.turn) })
+			pt.Clip(r, radius, func() { m.drawPicture(pt, r) })
 		}
 		if outline && !locked && m.picW > 0 {
 			// Keep target outlines inside the screen.
@@ -936,8 +942,20 @@ func (a *app) waitingWay(t *gateway.TaskView, s gateway.StepView) shotMarks {
 // drawOverlay outlines the step's target and, while the agent touches,
 // draws the touch with two ripples, as the prototype does. A step that
 // waits for the person to allow a swipe, a drag or a pinch also shows the
-// finger's way (way), as its approval card does.
+// finger's way (way), as its approval card does. pw and ph are the size of
+// the picture in r.
 func drawOverlay(pt *mg.Painter, r mg.Rect, p *palette, s gateway.StepView, kind stepKind, way shotMarks, pw, ph float32, tile bool) {
+	// The positions are in the screen's pixels, and the whole screen fills a
+	// smaller picture: most recordings, and the live ones of some phones. A
+	// larger one has it at its top left, pixel for pixel, and a padding.
+	if w, h := float32(s.Screen.W), float32(s.Screen.H); w > 0 && h > 0 {
+		if (w > h) != (pw > ph) {
+			return // the phone turned since
+		}
+		if pw < w || ph < h {
+			pw, ph = w, h
+		}
+	}
 	sx, sy := r.W/pw, r.H/ph
 	if !s.Target.Empty() {
 		box := mg.Rect{

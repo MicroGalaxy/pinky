@@ -453,7 +453,7 @@ func (a *API) deviceView(d *device) gateway.DeviceView {
 	v := gateway.DeviceView{Info: d.info, Features: a.features(d)}
 	running := d.task != nil && !isFinished(d.task.view.State)
 	if running {
-		v.TaskID = d.task.view.ID
+		v.TaskID, v.OwnScreen = d.task.view.ID, !d.background
 	}
 	v.Paused = d.paused
 	v.Streaming = d.info.State == driver.StateOnline && !d.paused && d.streams > 0
@@ -964,6 +964,9 @@ func (t *task) addStep(now time.Time, s gateway.StepView) {
 	s.Index = len(t.view.Steps)
 	if s.At.IsZero() {
 		s.At = now
+	}
+	if !s.Target.Empty() {
+		s.Screen = screen.Size{W: t.dev.width, H: t.dev.height}
 	}
 	t.view.Steps = append(t.view.Steps, s)
 }

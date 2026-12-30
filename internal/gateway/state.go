@@ -84,6 +84,13 @@ type device struct {
 	// has not been unlocked since it started: that unlock is the person's,
 	// so the unlock card shows although a window is open (unlockwindow.go).
 	firstUnlock bool
+	// lockOpen is set for a phone whose lock screen asks for nothing, as
+	// it last told, and lockAsks once such a phone asked for a PIN after
+	// all, until it is unlocked (openlock.go).
+	lockOpen, lockAsks bool
+	// openFailed is set once opening such a lock screen failed, until the
+	// phone is unlocked: the unlock card shows, and steps still try.
+	openFailed bool
 	// screenOff is set while an idle phone that someone watches has its
 	// own screen off without a lock screen (wake.go).
 	screenOff bool
@@ -131,6 +138,11 @@ type device struct {
 	// clears locked only when nothing else recorded a state meanwhile
 	// (unlockedNow).
 	lockSeq uint64
+	// lockAsk numbers the questions for the lock state in the order they
+	// were asked, and lockFrom is the number of the one whose answer is
+	// recorded (checkLock). A state recorded otherwise counts as asked when
+	// it is recorded.
+	lockAsk, lockFrom uint64
 	// quietWhy says why the person holds the phone now (quietPerson,
 	// quietHandoff), and quiet lists when they held it lately: phone_traffic
 	// never returns requests made then (traffic.go).
@@ -302,6 +314,12 @@ type lease struct {
 	// tookOverSeen is set once the agent got user_took_over for the current
 	// takeover; later calls get paused.
 	tookOverSeen bool
+	// handBackAt is set only for a direct takeover of this Android task.
+	// A handoff opened during that wait follows the same deadline.
+	handBackAt    time.Time
+	watchingSince time.Time
+	mirrorDown    bool
+	autoNotice    bool // the next result must report an automatic hand-back
 	// answer is the person's answer to the task's handoff that no call
 	// picked up yet, or their hand-back while none was open: the agent's
 	// next phone_handoff returns it, also after the approval center forgot
@@ -405,9 +423,11 @@ const maxTaskSteps = 500
 type handoffAnswer struct {
 	// id is the handoff's approval id; "" for a hand-back while no handoff
 	// was open.
-	id       string
-	declined bool
-	note     string
+	id        string
+	reason    string // what that handoff asked for
+	declined  bool
+	automatic bool
+	note      string
 }
 
 // stepRef points at a step held by an approval, so the repeated call can

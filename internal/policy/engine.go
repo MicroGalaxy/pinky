@@ -206,6 +206,14 @@ func (e *Engine) Evaluate(in Input) Verdict {
 	}
 	cats := e.apps.Categories(app)
 	kinds := detect(in, cats)
+	press, presses := in.keyPress()
+	if presses {
+		for _, k := range detect(press, cats) {
+			if !hasKind(kinds, k) {
+				kinds = append(kinds, k)
+			}
+		}
+	}
 	if e.file.DisableProtections {
 		if sign := credentialSignOf(in); sign != "" && !in.Virtual && PhoneLockScreen(in, cats) {
 			return Verdict{Decision: Deny, Rule: RuleCredentials, Kinds: kinds,
@@ -260,7 +268,7 @@ func (e *Engine) Evaluate(in Input) Verdict {
 	var asks []string
 	lift := in.AllowBlocked && !contains(cats, CatPasswords)
 	for _, r := range e.rulesLocked() {
-		if !r.matches(app, cats, kinds, in) {
+		if !r.matches(app, cats, kinds, in) && !(presses && r.matches(app, cats, kinds, press)) {
 			continue
 		}
 		if lift && r.Decision == Deny && r.Match.appLevel() {
@@ -400,7 +408,7 @@ func (r Rule) matches(app screen.App, cats []string, kinds []Kind, in Input) boo
 	if len(m.Action) > 0 {
 		ok := false
 		for _, a := range m.Action {
-			if Op(a) == in.Op || hasKind(kinds, Kind(a)) {
+			if Op(a) == in.Op || (Op(a) == OpTap && in.mayTap()) || hasKind(kinds, Kind(a)) {
 				ok = true
 				break
 			}

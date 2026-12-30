@@ -73,11 +73,18 @@ type DeviceView struct {
 	Status     DeviceStatus
 	StatusLine string // plain words: "Claude Code · Reorder lunch", "Idle", "Screen off", "Locked", "Needs setup", "Camera or microphone in use", "Offline"
 	TaskID     string // the running task, if any
+	// OwnScreen is set while the running task works on the phone's own
+	// screen: it began there, or left its background display. A task with
+	// a background display, open or about to open, leaves it false.
+	OwnScreen bool
 	// LeaseGen changes whenever an agent's task starts or ends on the
 	// phone, and LeaseEnded is when the last one ended (zero when none
 	// has).
 	LeaseGen   uint64
 	LeaseEnded time.Time
+	// HandBackAfter is the idle delay during a direct Android takeover.
+	// Zero means the person must hand back manually.
+	HandBackAfter time.Duration
 	// Features says what the phone's driver offers, so the client shows
 	// only the controls that work. All false while the phone is offline.
 	Features Features
@@ -106,6 +113,10 @@ type DeviceView struct {
 	// or a window opens again: the unlock card says so, as after a wrong
 	// PIN from the computer.
 	UnlockRefused bool
+	// LockOpen is set for a phone whose lock screen asks for nothing, as
+	// Android's Swipe (openlock.go), locked or not: Unlock opens it without
+	// a saved PIN, and so does an agent's step that finds it locked.
+	LockOpen bool
 	// LastSeen is when Pinky last had the phone connected, for a phone
 	// that is offline now: when it disconnected in this run, or, for one
 	// not back since Pinky started, what Pinky recorded before (seen.go).
@@ -172,6 +183,10 @@ type StepView struct {
 	// Both are zero for steps without a position.
 	Target screen.Rect
 	Point  screen.Point
+	// Screen is the size of the screen they are on, as it was turned then:
+	// a picture of it, live or recorded, may be smaller. Zero when unknown,
+	// as for steps recorded before it was kept.
+	Screen screen.Size `json:",omitzero"`
 	// Quotes are, on the step of a message from the person (PersonStep),
 	// the passages of Pinky's reply they quoted with it, in order
 	// (Gateway.PersonSaidQuoting); nil on every other step. The client

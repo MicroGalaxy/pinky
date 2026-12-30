@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/DIYgod/pinky/internal/driver"
+	"github.com/DIYgod/pinky/internal/video"
 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
 )
 
@@ -66,6 +67,8 @@ type media struct {
 	rtcpIn   atomic.Int64 // RTCP packets received
 	done     chan struct{}
 	stopped  atomic.Bool
+	stopping atomic.Bool // stop runs: what ends the stream now is Pinky's doing
+	unheard  atomic.Bool // stop's connection closed instead of an answer
 	errMu    sync.Mutex
 	err      error
 
@@ -265,10 +268,14 @@ func (m *media) waitReady(ctx context.Context) error {
 
 func (m *media) fail(err error) {
 	m.errMu.Lock()
-	if m.err == nil {
+	first := m.err == nil
+	if first {
 		m.err = err
 	}
 	m.errMu.Unlock()
+	if first && !m.stopped.Load() && !m.stopping.Load() {
+		logTo(m.log.Load()).Info("iphone: screen stream ended by itself", "ran", time.Since(m.started).Round(time.Second), "err", err)
+	}
 	m.close()
 }
 
@@ -307,16 +314,18 @@ func (m *media) close() {
 
 // stop ends the stream on the device and closes everything.
 func (m *media) stop(ctx context.Context) error {
+	m.stopping.Store(true)
 	if m.svc == nil { // a test's stream
 		m.close()
 		return nil
 	}
-	err := stopMediaStreams(ctx, m.svc)
+	answered, err := stopMediaStreams(ctx, m.svc)
 	if err != nil {
 		// The start connection is gone; try a fresh one so the device does
 		// not stay "observed remotely".
-		err = stopMediaStreamsFresh(ctx, m.l.entry)
+		answered, err = stopMediaStreamsFresh(ctx, m.l.entry)
 	}
+	m.unheard.Store(err == nil && !answered)
 	m.close()
 	m.svc.Close()
 	return err
@@ -661,10 +670,10 @@ func (m *media) setConfig(codec string, nals [][]byte) {
 		var err error
 		if codec == "hevc" && hevcType(n) == hevcSPS {
 			sps = true
-			w, h, err = hevcSPSSize(n)
+			w, h, err = video.HEVCSPSSize(n)
 		} else if codec == "h264" && n[0]&0x1f == h264SPS {
 			sps = true
-			w, h, err = h264SPSSize(n)
+			w, h, err = video.H264SPSSize(n)
 		}
 		if err != nil {
 			w, h = 0, 0
