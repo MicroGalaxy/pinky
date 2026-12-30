@@ -20239,6 +20239,26 @@ func (msgs Messages) NeedsAlwaysAllowLogs(agent string, app string, device strin
 	return Catalog.Format(msgs.locale, "needsAlwaysAllowLogs", map[string]any{"agent": agent, "app": app, "device": device})
 }
 
+// NeedsAlwaysAllowFiles says "Always allow {agent} to copy files to {device}"
+// in the language the app shows.
+//
+// Item of More options on an approval to copy files to a phone: never ask
+// again when this agent copies files into this phone's Pinky folder. agent
+// is the agent's name; device is the phone's name.
+func NeedsAlwaysAllowFiles(agent string, device string) string {
+	return In(i18n.Locale()).NeedsAlwaysAllowFiles(agent, device)
+}
+
+// NeedsAlwaysAllowFiles says "Always allow {agent} to copy files to {device}"
+// in the language of msgs.
+//
+// Item of More options on an approval to copy files to a phone: never ask
+// again when this agent copies files into this phone's Pinky folder. agent
+// is the agent's name; device is the phone's name.
+func (msgs Messages) NeedsAlwaysAllowFiles(agent string, device string) string {
+	return Catalog.Format(msgs.locale, "needsAlwaysAllowFiles", map[string]any{"agent": agent, "device": device})
+}
+
 // NeedsAlwaysAllowSettings says "Always allow {agent} to change settings on {device}"
 // in the language the app shows.
 //
@@ -21915,6 +21935,26 @@ func PanelAlwaysAllowedLogsDetail(agent string, app string, device string) strin
 // name; app is the app's name; device is the phone's name.
 func (msgs Messages) PanelAlwaysAllowedLogsDetail(agent string, app string, device string) string {
 	return Catalog.Format(msgs.locale, "panelAlwaysAllowedLogsDetail", map[string]any{"agent": agent, "app": app, "device": device})
+}
+
+// PanelAlwaysAllowedFilesDetail says "{agent} no longer asks before copying files into {device}'s Pinky folder. Change it in Settings."
+// in the language the app shows.
+//
+// The floating approval panel's confirmation under Always allowed, after
+// Always allow on an approval to copy files to a phone. agent is the
+// agent's name; device is the phone's name.
+func PanelAlwaysAllowedFilesDetail(agent string, device string) string {
+	return In(i18n.Locale()).PanelAlwaysAllowedFilesDetail(agent, device)
+}
+
+// PanelAlwaysAllowedFilesDetail says "{agent} no longer asks before copying files into {device}'s Pinky folder. Change it in Settings."
+// in the language of msgs.
+//
+// The floating approval panel's confirmation under Always allowed, after
+// Always allow on an approval to copy files to a phone. agent is the
+// agent's name; device is the phone's name.
+func (msgs Messages) PanelAlwaysAllowedFilesDetail(agent string, device string) string {
+	return Catalog.Format(msgs.locale, "panelAlwaysAllowedFilesDetail", map[string]any{"agent": agent, "device": device})
 }
 
 // PanelAlwaysAllowedSettingsDetail says "{agent} no longer asks to change settings on {device}. Pinky still puts them back when each task ends. Change it in S…"
@@ -26173,6 +26213,20 @@ func RuleActionPayments() string { return In(i18n.Locale()).RuleActionPayments()
 // What the Payments rule covers, inside "Always allow payments in Dinely".
 func (msgs Messages) RuleActionPayments() string {
 	return Catalog.Format(msgs.locale, "ruleActionPayments", nil)
+}
+
+// RuleActionFiles says "copying files"
+// in the language the app shows.
+//
+// What the Files rule covers, inside settingsSafetyAlwaysRemoveAgentItem.
+func RuleActionFiles() string { return In(i18n.Locale()).RuleActionFiles() }
+
+// RuleActionFiles says "copying files"
+// in the language of msgs.
+//
+// What the Files rule covers, inside settingsSafetyAlwaysRemoveAgentItem.
+func (msgs Messages) RuleActionFiles() string {
+	return Catalog.Format(msgs.locale, "ruleActionFiles", nil)
 }
 
 // RuleActionPhoneSettings says "changing phone settings"
@@ -31257,60 +31311,36 @@ func (msgs Messages) SettingsSafetyAllowUnattendedDesc() string {
 	return Catalog.Format(msgs.locale, "settingsSafetyAllowUnattendedDesc", nil)
 }
 
-// NeedsAlwaysAllowFiles says "Always allow {agent} to copy files to {device}"
-// in the language the app shows.
-func NeedsAlwaysAllowFiles(agent string, device string) string {
-	return In(i18n.Locale()).NeedsAlwaysAllowFiles(agent, device)
-}
-
-// NeedsAlwaysAllowFiles says "Always allow {agent} to copy files to {device}"
-// in the language of msgs.
-func (msgs Messages) NeedsAlwaysAllowFiles(agent string, device string) string {
-	return Catalog.Format(msgs.locale, "needsAlwaysAllowFiles", map[string]any{"agent": agent, "device": device})
-}
-
-// PanelAlwaysAllowedFilesDetail says "{agent} no longer asks before copying files into {device}'s Pinky folder. Change it in Settings."
-// in the language the app shows.
-func PanelAlwaysAllowedFilesDetail(agent string, device string) string {
-	return In(i18n.Locale()).PanelAlwaysAllowedFilesDetail(agent, device)
-}
-
-// PanelAlwaysAllowedFilesDetail says "{agent} no longer asks before copying files into {device}'s Pinky folder. Change it in Settings."
-// in the language of msgs.
-func (msgs Messages) PanelAlwaysAllowedFilesDetail(agent string, device string) string {
-	return Catalog.Format(msgs.locale, "panelAlwaysAllowedFilesDetail", map[string]any{"agent": agent, "device": device})
-}
-
-// RuleActionFiles says "copying files"
-// in the language the app shows.
-func RuleActionFiles() string { return In(i18n.Locale()).RuleActionFiles() }
-
-// RuleActionFiles says "copying files"
-// in the language of msgs.
-func (msgs Messages) RuleActionFiles() string {
-	return Catalog.Format(msgs.locale, "ruleActionFiles", nil)
-}
-
 // SettingsSafetyAllowFilePush says "Copy files to phones without asking"
 // in the language the app shows.
-func SettingsSafetyAllowFilePush() string {
-	return In(i18n.Locale()).SettingsSafetyAllowFilePush()
-}
+//
+// Settings › Safety: the switch that lets agents copy files from the
+// computer into a phone's Pinky folder without asking each time. Off by
+// default.
+func SettingsSafetyAllowFilePush() string { return In(i18n.Locale()).SettingsSafetyAllowFilePush() }
 
 // SettingsSafetyAllowFilePush says "Copy files to phones without asking"
 // in the language of msgs.
+//
+// Settings › Safety: the switch that lets agents copy files from the
+// computer into a phone's Pinky folder without asking each time. Off by
+// default.
 func (msgs Messages) SettingsSafetyAllowFilePush() string {
 	return Catalog.Format(msgs.locale, "settingsSafetyAllowFilePush", nil)
 }
 
 // SettingsSafetyAllowFilePushDesc says "Let agents copy files from the computer into a phone's Pinky folder without asking each time."
 // in the language the app shows.
+//
+// Settings › Safety: the line under Copy files to phones without asking.
 func SettingsSafetyAllowFilePushDesc() string {
 	return In(i18n.Locale()).SettingsSafetyAllowFilePushDesc()
 }
 
 // SettingsSafetyAllowFilePushDesc says "Let agents copy files from the computer into a phone's Pinky folder without asking each time."
 // in the language of msgs.
+//
+// Settings › Safety: the line under Copy files to phones without asking.
 func (msgs Messages) SettingsSafetyAllowFilePushDesc() string {
 	return Catalog.Format(msgs.locale, "settingsSafetyAllowFilePushDesc", nil)
 }
@@ -31318,9 +31348,9 @@ func (msgs Messages) SettingsSafetyAllowFilePushDesc() string {
 // SettingsSafetyDisableProtections says "Turn off all safety protections"
 // in the language the app shows.
 //
-// Settings › Safety: master switch that bypasses all safety rules, approvals,
-// blocked apps, read-only limits and code masking except Pinky's own apps and
-// the phone's lock-screen passcode. Off by default.
+// Settings › Safety: master switch that bypasses all safety rules,
+// approvals, blocked apps, read-only limits and code masking except Pinky's
+// own apps and the phone's lock-screen passcode. Off by default.
 func SettingsSafetyDisableProtections() string {
 	return In(i18n.Locale()).SettingsSafetyDisableProtections()
 }
@@ -31328,14 +31358,14 @@ func SettingsSafetyDisableProtections() string {
 // SettingsSafetyDisableProtections says "Turn off all safety protections"
 // in the language of msgs.
 //
-// Settings › Safety: master switch that bypasses all safety rules, approvals,
-// blocked apps, read-only limits and code masking except Pinky's own apps and
-// the phone's lock-screen passcode. Off by default.
+// Settings › Safety: master switch that bypasses all safety rules,
+// approvals, blocked apps, read-only limits and code masking except Pinky's
+// own apps and the phone's lock-screen passcode. Off by default.
 func (msgs Messages) SettingsSafetyDisableProtections() string {
 	return Catalog.Format(msgs.locale, "settingsSafetyDisableProtections", nil)
 }
 
-// SettingsSafetyDisableProtectionsDesc says "Bypass all action approvals, blocked apps (including finance and password managers), read-only limits, new-agent and sc…"
+// SettingsSafetyDisableProtectionsDesc says "Bypass all action approvals, blocked apps (including finance and password managers), read-only limits, new-agent and …"
 // in the language the app shows.
 //
 // Settings › Safety: the line under Turn off all safety protections.
@@ -31343,7 +31373,7 @@ func SettingsSafetyDisableProtectionsDesc() string {
 	return In(i18n.Locale()).SettingsSafetyDisableProtectionsDesc()
 }
 
-// SettingsSafetyDisableProtectionsDesc says "Bypass all action approvals, blocked apps (including finance and password managers), read-only limits, new-agent and sc…"
+// SettingsSafetyDisableProtectionsDesc says "Bypass all action approvals, blocked apps (including finance and password managers), read-only limits, new-agent and …"
 // in the language of msgs.
 //
 // Settings › Safety: the line under Turn off all safety protections.
