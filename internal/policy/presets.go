@@ -275,12 +275,39 @@ func (e *Engine) SetAllowUnattended(on bool) error {
 	return e.saveRulesLocked()
 }
 
+// DisableProtections reports whether all safety protections are bypassed
+// except Pinky's own apps and the phone's lock-screen passcode.
+func (e *Engine) DisableProtections() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.file.DisableProtections
+}
+
+// SetDisableProtections turns the master safety bypass on or off and saves
+// the rules file without altering any saved rules or blocked apps.
+func (e *Engine) SetDisableProtections(on bool) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := e.syncLocked(&e.rulesDisk); err != nil {
+		return err
+	}
+	if e.file.DisableProtections == on {
+		return nil
+	}
+	e.file.DisableProtections = on
+	return e.saveRulesLocked()
+}
+
 // CredentialTypingAllowed reports whether the credentials rule is lifted
 // outright for a phone: on a virtual phone while VirtualCredentials is on,
-// or on a real phone while PhoneCredentialsWithoutAsking is on.
+// on a real phone while PhoneCredentialsWithoutAsking is on, or while
+// DisableProtections is on.
 func (e *Engine) CredentialTypingAllowed(virtual bool) bool {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
+	if e.file.DisableProtections {
+		return true
+	}
 	if virtual {
 		return e.file.VirtualCredentials
 	}
@@ -347,7 +374,10 @@ func (e *Engine) BlockedApps(installed []screen.App) []BlockedApp {
 		out = append(out, b)
 	}
 	for _, a := range installed {
-		if rule, blocked := e.Blocked(a); blocked {
+		e.mu.RLock()
+		rule, blocked := e.blockedRulesLocked(a)
+		e.mu.RUnlock()
+		if blocked {
 			b := BlockedApp{ID: a.ID, Name: a.Name, Rule: rule, Category: e.blockingCategory(a, rule)}
 			b.ByPerson = b.Category == CatBlocked
 			add(b)
@@ -469,7 +499,7 @@ func (e *Engine) SetAppBlocked(app screen.App, blocked bool) error {
 		// Still blocked by a name the person typed, which Settings lists
 		// on the rows of the apps of that name: removing such a row
 		// removes that name, the person's own entry.
-		if rule, ok := e.blockedLocked(app); ok && rule == RuleBlocked && app.ID != "" && app.Name != "" &&
+		if rule, ok := e.blockedRulesLocked(app); ok && rule == RuleBlocked && app.ID != "" && app.Name != "" &&
 			slices.ContainsFunc(entries.Names, func(n string) bool { return strings.EqualFold(n, app.Name) }) {
 			entries.Names = without(entries.Names, app.Name)
 			o.Add[CatBlocked] = entries
@@ -478,7 +508,7 @@ func (e *Engine) SetAppBlocked(app screen.App, blocked bool) error {
 		// Still blocked, by the bundled table: exclude the app by its id,
 		// which takes it out of every category whatever its name
 		// (Apps.Categories), so another app of that name stays blocked.
-		if _, ok := e.blockedLocked(app); ok && app.ID != "" {
+		if _, ok := e.blockedRulesLocked(app); ok && app.ID != "" {
 			o.Exclude = appendFold(o.Exclude, app.ID)
 			e.setOverridesLocked(o)
 		}
@@ -486,13 +516,13 @@ func (e *Engine) SetAppBlocked(app screen.App, blocked bool) error {
 		// name too, or the name says bank): exclude the name as well, for
 		// reads that know only the name.
 		if app.Name != "" {
-			if rule, ok := e.blockedLocked(screen.App{Name: app.Name}); ok && rule != RuleBlocked {
+			if rule, ok := e.blockedRulesLocked(screen.App{Name: app.Name}); ok && rule != RuleBlocked {
 				o.Exclude = appendFold(o.Exclude, app.Name)
 				e.setOverridesLocked(o)
 			}
 		}
 	}
-	rule, still := e.blockedLocked(app)
+	rule, still := e.blockedRulesLocked(app)
 	err := e.saveAppsLocked()
 	e.mu.Unlock()
 	if err != nil {
@@ -539,6 +569,18 @@ func (e *Engine) setOverridesLocked(o AppOverrides) {
 
 // blockedLocked is Blocked with e.mu held.
 func (e *Engine) blockedLocked(app screen.App) (string, bool) {
+	if IsPinkyScreen(app) {
+		return RulePinkyApps, true
+	}
+	if e.file.DisableProtections {
+		return "", false
+	}
+	return e.blockedRulesLocked(app)
+}
+
+// blockedRulesLocked reports whether the configured rules block app,
+// ignoring DisableProtections so Settings can still list and edit them.
+func (e *Engine) blockedRulesLocked(app screen.App) (string, bool) {
 	if IsPinkyScreen(app) {
 		return RulePinkyApps, true
 	}

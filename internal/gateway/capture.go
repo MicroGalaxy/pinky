@@ -221,6 +221,9 @@ func (g *Gateway) proxyLocked() (*traffic.Proxy, error) {
 // trafficBlocked is the proxy's Blocked: the built-in list and the hosts
 // the person blocked for the phone.
 func (g *Gateway) trafficBlocked(id, host string) bool {
+	if g.policy.DisableProtections() {
+		return false
+	}
 	g.cap.mu.Lock()
 	extra := g.cap.blocked[id]
 	g.cap.mu.Unlock()

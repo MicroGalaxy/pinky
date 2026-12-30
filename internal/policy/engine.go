@@ -141,6 +141,17 @@ func (e *Engine) standsForLocked(deviceID string) bool {
 	return false
 }
 
+// FileReadOnly reports the global read-only setting saved in rules.yaml,
+// ignoring DisableProtections so Settings keeps showing the saved state.
+func (e *Engine) FileReadOnly() bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	if e.readOnlyAll != nil {
+		return *e.readOnlyAll
+	}
+	return e.file.ReadOnly
+}
+
 // ReadOnly reports whether read-only mode applies to the device.
 func (e *Engine) ReadOnly(deviceID string) bool {
 	e.mu.RLock()
@@ -149,6 +160,9 @@ func (e *Engine) ReadOnly(deviceID string) bool {
 }
 
 func (e *Engine) readOnlyLocked(deviceID string) bool {
+	if e.file.DisableProtections {
+		return false
+	}
 	all := e.file.ReadOnly
 	if e.readOnlyAll != nil {
 		all = *e.readOnlyAll
@@ -192,6 +206,13 @@ func (e *Engine) Evaluate(in Input) Verdict {
 	}
 	cats := e.apps.Categories(app)
 	kinds := detect(in, cats)
+	if e.file.DisableProtections {
+		if sign := credentialSignOf(in); sign != "" && !in.Virtual && PhoneLockScreen(in, cats) {
+			return Verdict{Decision: Deny, Rule: RuleCredentials, Kinds: kinds,
+				Reason: "This field may take the phone's own passcode, which Pinky never types, whatever its settings; call phone_handoff so the person can enter it." + credentialWhy(sign)}
+		}
+		return Verdict{Decision: Allow, Kinds: kinds}
+	}
 	system := contains(cats, CatSystem)
 
 	credAsk := false
@@ -462,7 +483,7 @@ func (e *Engine) FilterEventsNamed(events []screen.Event, name func(id string) s
 		return events
 	}
 	e.mu.RLock()
-	mask := e.file.MaskCodes == nil || *e.file.MaskCodes
+	mask := !e.file.DisableProtections && (e.file.MaskCodes == nil || *e.file.MaskCodes)
 	e.mu.RUnlock()
 	out := make([]screen.Event, 0, len(events))
 	for _, ev := range events {

@@ -128,6 +128,8 @@ func (e *Engine) appChangeLocked(in Input) Verdict {
 	switch {
 	case IsPinkyApp(app):
 		return deny(RulePinkyApps, "it gives Pinky its access to the phone.")
+	case e.file.DisableProtections:
+		return Verdict{Decision: Allow}
 	case contains(cats, CatSystem):
 		return deny(RuleSystemApps, "it is part of the phone's system.")
 	case contains(cats, CatPasswords):

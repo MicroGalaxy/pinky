@@ -225,7 +225,12 @@ func (a *app) settingsSafety(c *mg.Context) {
 	st := &a.settings
 	settingsTitle(c, locales.SettingsSectionSafety(), locales.SettingsSafetyIntro())
 	a.fileProblemNotes(c)
-	a.offWhile(c, rulesYAML).Gap(10).Label(locales.SettingsSafetyAskGroup()).Children(func() {
+	a.offWhile(c, rulesYAML).Children(func() {
+		group(c).Children(func() {
+			a.toggleRow(c, "disable-protections", locales.SettingsSafetyDisableProtections(), locales.SettingsSafetyDisableProtectionsDesc(), true, &st.DisableProtections)
+		})
+	})
+	a.safetyOff(c, rulesYAML).Gap(10).Label(locales.SettingsSafetyAskGroup()).Children(func() {
 		settingsHeading(c, locales.SettingsSafetyAskTitle(), "")
 		presets := []struct{ title, desc string }{
 			{locales.SettingsSafetyPresetCommits(), locales.SettingsSafetyPresetCommitsDesc()},
@@ -256,7 +261,7 @@ func (a *app) settingsSafety(c *mg.Context) {
 			}
 		})
 	})
-	a.offWhile(c, appsYAML).Gap(10).Label(locales.SettingsSafetyBlockedApps()).Children(func() {
+	a.safetyOff(c, appsYAML).Gap(10).Label(locales.SettingsSafetyBlockedApps()).Children(func() {
 		mg.Row(c).Gap(sp3).AlignItems(mg.End).Children(func() {
 			settingsHeading(c, locales.SettingsSafetyBlockedApps(), locales.SettingsSafetyBlockedIntro()).Grow(1).MinWidth(0)
 			if button(c, locales.SettingsSafetyAddApp(), btnOpt{small: true, icon: icPlus}).Clicked() {
@@ -294,7 +299,7 @@ func (a *app) settingsSafety(c *mg.Context) {
 	})
 	a.alwaysAllowed(c)
 	group(c).Label(locales.SettingsSafetyProtections()).Children(func() {
-		a.offWhile(c, rulesYAML).Children(func() {
+		a.safetyOff(c, rulesYAML).Children(func() {
 			if a.toggleRow(c, "ro", locales.SettingsSafetyReadOnly(), locales.SettingsSafetyReadOnlyDesc(), false, &st.ReadOnly) {
 				a.applyReadOnly(st.ReadOnly)
 			}
@@ -311,7 +316,7 @@ func (a *app) settingsSafety(c *mg.Context) {
 		} else {
 			a.toggleRow(c, "unlock", locales.SettingsUnlockFromComputer(), desc, false, &st.UnlockFromComputer)
 		}
-		a.offWhile(c, rulesYAML).Children(func() {
+		a.safetyOff(c, rulesYAML).Children(func() {
 			a.toggleRow(c, "codes", locales.SettingsSafetyHideCodes(), locales.SettingsSafetyHideCodesDesc(), false, &st.HideCodes)
 			a.toggleRow(c, "virtual-credentials", locales.SettingsSafetyVirtualCredentials(), locales.SettingsSafetyVirtualCredentialsDesc(), false, &st.VirtualCredentials)
 			a.toggleRow(c, "phone-credentials", locales.SettingsSafetyPhoneCredentials(), locales.SettingsSafetyPhoneCredentialsDesc(), false, &st.PhoneCredentials)

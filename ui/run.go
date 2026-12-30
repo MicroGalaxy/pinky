@@ -187,6 +187,10 @@ var _ PilotQuoting = (*pilot.Runner)(nil)
 
 // Settings are what the Settings screen changes.
 type Settings struct {
+	// DisableProtections bypasses all safety rules, approvals, app blocks,
+	// read-only limits and code masking except Pinky's own apps and the
+	// phone's lock-screen passcode (policy.File.DisableProtections).
+	DisableProtections bool
 	Preset             int // 1: payments, messages and deletions; 2: payments only (the default, recommended); 3: every action
 	BlockedApps        []BlockedApp
 	ReadOnly           bool

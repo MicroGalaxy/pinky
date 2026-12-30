@@ -391,7 +391,7 @@ func (g *Gateway) windowOpenForLocked(l *lease) *unlockWindow {
 		// The task works on a background display, which the lock does not
 		// hold up.
 		return nil
-	case l.session == nil || (l.session.agent.Unattended && !g.policy.AllowUnattended()):
+	case l.session == nil || (l.session.agent.Unattended && !g.policy.AllowUnattended() && !g.policy.DisableProtections()):
 		return nil
 	}
 	if _, ok := d.dev.(driver.Unlocker); !ok {
@@ -425,7 +425,7 @@ func (g *Gateway) windowUnlock(l *lease, approvalID string, held bool) windowRes
 	}
 	// Asked first, so that a phone left to the person gets no input and the
 	// step does not wait for the action that runs.
-	if !g.policy.UnlockAfterRestart() && g.firstUnlockWaits(l, dev, until) {
+	if !g.policy.UnlockAfterRestart() && !g.policy.DisableProtections() && g.firstUnlockWaits(l, dev, until) {
 		return windowRestarted
 	}
 	release := func() {}

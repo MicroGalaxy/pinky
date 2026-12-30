@@ -167,7 +167,7 @@ func (g *Gateway) appTarget(ctx context.Context, l *lease, am driver.AppManager,
 		orig := app.Original()
 		t.app, t.id = screen.App{ID: orig.ID, Name: orig.Name}, app.ID
 		t.name = appLabel(screen.App{ID: app.ID, Name: app.Name})
-		if app.System {
+		if app.System && !g.policy.DisableProtections() {
 			return t, systemApp(op, t.name)
 		}
 		return t, nil
@@ -201,10 +201,12 @@ func (g *Gateway) appTarget(ctx context.Context, l *lease, am driver.AppManager,
 	// phone ships with is one in an old list too, so the list the driver
 	// has at once serves (appsNow): an iPhone's is not read again first
 	// (GitHub issue #276).
-	if apps, _, err := appsNow(ctx, g.driverOf(d)); err == nil {
-		for _, a := range apps {
-			if a.ID == pkg.ID && a.CloneOf == nil && a.System {
-				return t, systemApp(op, t.name)
+	if !g.policy.DisableProtections() {
+		if apps, _, err := appsNow(ctx, g.driverOf(d)); err == nil {
+			for _, a := range apps {
+				if a.ID == pkg.ID && a.CloneOf == nil && a.System {
+					return t, systemApp(op, t.name)
+				}
 			}
 		}
 	}
@@ -343,6 +345,9 @@ func installStanding(l *lease, t appTarget, v policy.Verdict) *standingAsk {
 // always allow the agent to install the app by this signer on the phone.
 // It returns nil once allowed.
 func (g *Gateway) askApp(ctx context.Context, l *lease, req AppRequest, t appTarget, v policy.Verdict, args string) *Result {
+	if g.policy.DisableProtections() {
+		return nil
+	}
 	key := appGrantKey(t)
 	g.mu.Lock()
 	granted := l.appGrants[key]

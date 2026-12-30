@@ -13,6 +13,10 @@ var defaultRulesYAML []byte
 
 // File is the rules file, rules.yaml in the config directory.
 type File struct {
+	// DisableProtections bypasses all safety rules, approvals, app blocks,
+	// read-only limits and code masking while keeping Pinky's own apps and
+	// the phone's system lock-screen passcode protected. Default false.
+	DisableProtections bool `yaml:"disable_protections,omitempty"`
 	// Preset adds a ready-made set of Ask rules (see Preset). Nil in files
 	// from before presets, which Load migrates.
 	Preset *int `yaml:"preset,omitempty"`

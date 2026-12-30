@@ -227,10 +227,10 @@ func (a *app) rulesSection(c *mg.Context) {
 	}
 	c.After(5 * time.Second)
 	broken := a.fileBroken(rulesYAML)
-	mg.Column(c).Gap(10).Label(locales.SettingsRules()).Children(func() {
+	a.safetyOff(c, "").Gap(10).Label(locales.SettingsRules()).Children(func() {
 		mg.Row(c).Gap(sp3).AlignItems(mg.End).Children(func() {
 			settingsHeading(c, locales.SettingsRules(), locales.SettingsRulesIntro()).Grow(1).MinWidth(0)
-			add := button(c, locales.SettingsRulesAdd(), btnOpt{small: true, icon: icPlus}).Disabled(!st.loaded || st.editing || st.saving || broken)
+			add := button(c, locales.SettingsRulesAdd(), btnOpt{small: true, icon: icPlus}).Disabled(!st.loaded || st.editing || st.saving || broken || a.settings.DisableProtections)
 			if add.Clicked() {
 				st.open(len(st.view.File), gateway.RuleView{Decision: "ask"})
 			}
@@ -267,7 +267,7 @@ func (a *app) rulesSection(c *mg.Context) {
 				// (or allows when without-asking is on), while still refusing
 				// the phone's own passcode.
 				decision := "deny"
-				if a.settings.PhoneCredentialsWithoutAsking {
+				if a.settings.DisableProtections || a.settings.PhoneCredentialsWithoutAsking {
 					decision = "allow"
 				} else if a.settings.PhoneCredentials {
 					decision = "ask"

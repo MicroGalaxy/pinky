@@ -11200,6 +11200,14 @@
   "@settingsSafetyAllowUnattendedDesc": {
     "description": "Settings › Safety: the line under Lift restrictions on background and scheduled tasks."
   },
+  "settingsSafetyDisableProtections": "Turn off all safety protections",
+  "@settingsSafetyDisableProtections": {
+    "description": "Settings › Safety: master switch that bypasses all safety rules, approvals, blocked apps, read-only limits and code masking except Pinky's own apps and the phone's lock-screen passcode. Off by default."
+  },
+  "settingsSafetyDisableProtectionsDesc": "Bypass all action approvals, blocked apps (including finance and password managers), read-only limits, new-agent and scope limits, one-time code masking in text and screenshots, and log, file, traffic and scheduled-task restrictions. Only Pinky's own apps and the phone's lock-screen passcode remain protected; turn this off at any time to restore your saved rules.",
+  "@settingsSafetyDisableProtectionsDesc": {
+    "description": "Settings › Safety: the line under Turn off all safety protections."
+  },
   "settingsSafetyIntro": "Pinky checks every action before it reaches the phone. Agents can't change these settings.",
   "@settingsSafetyIntro": {
     "description": "Settings › Safety: the line under the page title."

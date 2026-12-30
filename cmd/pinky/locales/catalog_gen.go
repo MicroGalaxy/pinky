@@ -30899,6 +30899,42 @@ func (msgs Messages) SettingsSafetyAllowUnattendedDesc() string {
 	return Catalog.Format(msgs.locale, "settingsSafetyAllowUnattendedDesc", nil)
 }
 
+// SettingsSafetyDisableProtections says "Turn off all safety protections"
+// in the language the app shows.
+//
+// Settings › Safety: master switch that bypasses all safety rules, approvals,
+// blocked apps, read-only limits and code masking except Pinky's own apps and
+// the phone's lock-screen passcode. Off by default.
+func SettingsSafetyDisableProtections() string {
+	return In(i18n.Locale()).SettingsSafetyDisableProtections()
+}
+
+// SettingsSafetyDisableProtections says "Turn off all safety protections"
+// in the language of msgs.
+//
+// Settings › Safety: master switch that bypasses all safety rules, approvals,
+// blocked apps, read-only limits and code masking except Pinky's own apps and
+// the phone's lock-screen passcode. Off by default.
+func (msgs Messages) SettingsSafetyDisableProtections() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyDisableProtections", nil)
+}
+
+// SettingsSafetyDisableProtectionsDesc says "Bypass all action approvals, blocked apps (including finance and password managers), read-only limits, new-agent and sc…"
+// in the language the app shows.
+//
+// Settings › Safety: the line under Turn off all safety protections.
+func SettingsSafetyDisableProtectionsDesc() string {
+	return In(i18n.Locale()).SettingsSafetyDisableProtectionsDesc()
+}
+
+// SettingsSafetyDisableProtectionsDesc says "Bypass all action approvals, blocked apps (including finance and password managers), read-only limits, new-agent and sc…"
+// in the language of msgs.
+//
+// Settings › Safety: the line under Turn off all safety protections.
+func (msgs Messages) SettingsSafetyDisableProtectionsDesc() string {
+	return Catalog.Format(msgs.locale, "settingsSafetyDisableProtectionsDesc", nil)
+}
+
 // SettingsSafetyIntro says "Pinky checks every action before it reaches the phone. Agents can't change these settings."
 // in the language the app shows.
 //

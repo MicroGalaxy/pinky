@@ -1846,6 +1846,8 @@
   "settingsSafetyUnlockAfterRestartDesc": "「確認なしでロック解除」が有効な Android スマホで、再起動後の最初のロック解除も Pinky が保存済み PIN で自動的に行えるようにします。",
   "settingsSafetyAllowUnattended": "バックグラウンド・定期タスクの制限を解除",
   "settingsSafetyAllowUnattendedDesc": "無人実行や定期タスクでも、有効な「確認なしでロック解除」を使ってロック中のスマホを自動解除できるようにし、支払い操作も一律拒否せず通常の安全ルールと「常に許可」に従います。",
+  "settingsSafetyDisableProtections": "すべての保護ポリシーを無効にする",
+  "settingsSafetyDisableProtectionsDesc": "操作の承認、ブロック済みアプリ（金融・パスワード管理を含む）、読み取り専用、新規エージェントと権限範囲の制限、テキストやスクリーンショット内のワンタイムコード伏せ字、ログ・ファイル・通信・定期タスクの制限をすべてバイパスします。Pinky 自身のアプリの保護とスマホ本体のロック画面パスコード入力禁止のみ維持され、オフにすると元のルールがすぐに戻ります。",
   "settingsSafetyIntro": "Pinky は操作がスマホに届く前に確認を行います。エージェントはこれらの設定を変更できません。",
   "settingsSafetyKindBanking": "銀行",
   "settingsSafetyKindBrowsers": "ブラウザ",

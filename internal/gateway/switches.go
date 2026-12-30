@@ -149,7 +149,7 @@ func (g *Gateway) switchRefusal(l *lease, want []switchSet, args string, start t
 	g.mu.Lock()
 	readOnly := l.readOnly
 	g.mu.Unlock()
-	if readOnly || g.policy.ReadOnly(d.id) {
+	if !g.policy.DisableProtections() && (readOnly || g.policy.ReadOnly(d.id)) {
 		res := &Result{Status: StatusBlocked, Rule: policy.RuleReadOnly, Message: "Read-only mode is on, so the phone's settings stay as they are. Nothing was done."}
 		g.recordSwitch(l, args, fmt.Sprintf("Blocked by “%s”: %s", policy.RuleReadOnly, lower(switchSteps(want))), res, start)
 		return res
@@ -441,6 +441,9 @@ func (g *Gateway) askSettings(ctx context.Context, l *lease, req DeviceRequest, 
 // language, ends the asking for the task; Always allow ends it for the
 // agent on this phone (standing.go).
 func (g *Gateway) settingsAsk(l *lease) bool {
+	if g.policy.DisableProtections() {
+		return false
+	}
 	if g.standingAllowed(l, settingsRule, screen.App{}) {
 		return false
 	}
@@ -480,7 +483,7 @@ func (g *Gateway) settingsVerdict(l *lease, a Action, p *prep, v policy.Verdict)
 	if a.Tool != "launch" || !a.localized() || v.Decision == policy.Deny {
 		return v
 	}
-	if p.input.ReadOnly || g.policy.ReadOnly(l.dev.id) {
+	if !g.policy.DisableProtections() && (p.input.ReadOnly || g.policy.ReadOnly(l.dev.id)) {
 		mode := g.scopeOf(l.session).Mode
 		return policy.Verdict{Decision: policy.Deny, Rule: policy.RuleReadOnly, Scope: mode == ScopeReadOnly || mode == ScopeWatchOnly,
 			Reason: "Read-only mode is on, and opening an app in another language changes the phone's settings."}

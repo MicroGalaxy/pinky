@@ -396,30 +396,47 @@ func TestSafetyOverrideSwitchesReachTheGateway(t *testing.T) {
 
 	s := ui.DefaultSettings()
 	gatewaySettings(&s, rg)
-	if s.PhoneCredentialsWithoutAsking || s.UnlockAfterRestart || s.AllowUnattended {
+	if s.DisableProtections || s.PhoneCredentialsWithoutAsking || s.UnlockAfterRestart || s.AllowUnattended {
 		t.Fatalf("expected new switches off by default: %+v", s)
 	}
 
 	next := s
+	next.DisableProtections = true
+	next.ReadOnly = true
+	next.BlockedApps = append(append([]ui.BlockedApp(nil), s.BlockedApps...), ui.BlockedApp{ID: "com.example.shop", Name: "Shop"})
 	next.PhoneCredentialsWithoutAsking = true
 	next.UnlockAfterRestart = true
 	next.AllowUnattended = true
 	applySettings(rg, s, next, log)
-	if !pol.PhoneCredentialsWithoutAsking() || !pol.UnlockAfterRestart() || !pol.AllowUnattended() {
-		t.Fatalf("policy did not receive switches: credsNoAsk=%v restart=%v unattended=%v",
-			pol.PhoneCredentialsWithoutAsking(), pol.UnlockAfterRestart(), pol.AllowUnattended())
+	if !pol.DisableProtections() || !pol.PhoneCredentialsWithoutAsking() || !pol.UnlockAfterRestart() || !pol.AllowUnattended() {
+		t.Fatalf("policy did not receive switches: disable=%v credsNoAsk=%v restart=%v unattended=%v",
+			pol.DisableProtections(), pol.PhoneCredentialsWithoutAsking(), pol.UnlockAfterRestart(), pol.AllowUnattended())
+	}
+	if pol.ReadOnly("") || !pol.FileReadOnly() {
+		t.Fatalf("ReadOnly=%v FileReadOnly=%v, want runtime false and saved true while DisableProtections is on", pol.ReadOnly(""), pol.FileReadOnly())
 	}
 
 	var readBack ui.Settings
 	gatewaySettings(&readBack, rg)
-	if !readBack.PhoneCredentialsWithoutAsking || !readBack.UnlockAfterRestart || !readBack.AllowUnattended {
-		t.Fatalf("gatewaySettings did not read switches back: %+v", readBack)
+	if !readBack.DisableProtections || !readBack.ReadOnly || !readBack.PhoneCredentialsWithoutAsking || !readBack.UnlockAfterRestart || !readBack.AllowUnattended {
+		t.Fatalf("gatewaySettings did not preserve switches while DisableProtections is on: %+v", readBack)
+	}
+	foundShop := false
+	for _, b := range readBack.BlockedApps {
+		if b.ID == "com.example.shop" {
+			foundShop = true
+		}
+	}
+	if !foundShop {
+		t.Fatalf("gatewaySettings lost user BlockedApps while DisableProtections is on: %+v", readBack.BlockedApps)
 	}
 	data, err := os.ReadFile(rulesPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, key := range []string{
+		"disable_protections: true",
+		"read_only: true",
 		"phone_credentials_without_asking: true",
 		"unlock_after_restart: true",
 		"allow_unattended: true",

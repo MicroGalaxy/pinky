@@ -21,7 +21,7 @@ import (
 // lunch is paid without asking, and the list's × makes payments ask again.
 func TestGatewayAlwaysAllow(t *testing.T) {
 	ga := newGatewayApp(t, true)
-	tt := mg.NewTester(ga.view, 1280, 820)
+	tt := mg.NewTester(ga.view, 1280, 960)
 	done := ga.agent(t, "Claude Code", pixel, (*demogw.Agent).ReorderLunch)
 
 	var pay gateway.NeedView

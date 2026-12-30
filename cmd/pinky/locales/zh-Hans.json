@@ -1846,6 +1846,8 @@
   "settingsSafetyUnlockAfterRestartDesc": "开启手机的「免确认解锁」后，即使手机刚刚重启尚未手动解锁过一次，Pinky 也可以使用保存的锁屏密码自动完成首次解锁（Android）。",
   "settingsSafetyAllowUnattended": "放开后台与定时任务限制",
   "settingsSafetyAllowUnattendedDesc": "允许无人值守的后台和定时任务使用已开启的「免确认解锁」自动解锁锁屏手机，且不再强制一刀切拦截支付操作，改为按你的常规安全规则与「始终允许」处理。",
+  "settingsSafetyDisableProtections": "关闭所有保护策略",
+  "settingsSafetyDisableProtectionsDesc": "一键旁路所有操作审批、应用黑名单（含金融与密码管理）、只读限制、新智能体与权限范围限制、一次性验证码文本与截图打码，以及日志、文件、流量与定时任务限制。仅保留禁止操作 Pinky 自身应用与禁止向系统锁屏盲输密码两项底层防呆保护；关闭此开关即可立即恢复你原有的全部规则。",
   "settingsSafetyIntro": "Pinky 会在每个操作到达手机前进行检查。智能体无法更改这些设置。",
   "settingsSafetyKindBanking": "银行",
   "settingsSafetyKindBrowsers": "浏览器",

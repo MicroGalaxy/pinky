@@ -119,7 +119,7 @@ func TestRecordSwitchKeepsItsOrder(t *testing.T) {
 func TestReadOnlySwitchKeepsItsOrder(t *testing.T) {
 	ta := newTestApp(t, fakeapi.OnePhone)
 	ta.page, ta.set.sec = pageSettings, secSafety
-	tt := mg.NewTester(ta.view, 1280, 820)
+	tt := mg.NewTester(ta.view, 1280, 960)
 	for range 5 {
 		if err := tt.Click("Read-only mode"); err != nil {
 			t.Fatal(err)

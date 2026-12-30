@@ -166,7 +166,7 @@ type schedHost struct {
 func (h schedHost) Check(s schedule.Schedule) string {
 	c := h.c
 	d, ok := c.device()
-	allow := c.G.Policy().AllowUnattended()
+	allow := c.G.Policy().AllowUnattended() || c.G.Policy().DisableProtections()
 	switch {
 	case h.phone.Off:
 		return schedule.SkipOff
@@ -193,7 +193,7 @@ func (h schedHost) Check(s schedule.Schedule) string {
 
 func (h schedHost) Run(ctx context.Context, s schedule.Schedule, r schedule.Run) schedule.Run {
 	c := h.c
-	allow := c.G.Policy().AllowUnattended()
+	allow := c.G.Policy().AllowUnattended() || c.G.Policy().DisableProtections()
 	loc, _ := s.Location(c.sched.Local())
 	ps := pilot.Scheduled{Unattended: !r.Manual, AllowUnattended: allow, Condition: s.Condition, Zone: loc}
 	if l := s.LastDone(); l != nil {

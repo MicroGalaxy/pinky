@@ -28,6 +28,12 @@ const (
 // only), a finance app or password manager (even with their rules turned
 // off), and the phone's own system apps, whose logs mix in everyone's.
 func (e *Engine) LogsRefused(app screen.App) (rule string, refused bool) {
+	if IsPinkyScreen(app) || IsPinkyApp(app) {
+		return RulePinkyApps, true
+	}
+	if e.DisableProtections() {
+		return "", false
+	}
 	if rule, blocked := e.Blocked(app); blocked {
 		return rule, true
 	}

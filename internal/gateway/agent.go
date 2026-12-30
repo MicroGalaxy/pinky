@@ -946,10 +946,7 @@ func (g *Gateway) newLeaseLocked(s *Session, d *device, title string, apps []str
 	l.ctx, l.cancel = context.WithCancel(g.ctx)
 	// A watch-only agent watches the phone's own screen; a background
 	// display would show it nothing.
-	scope := g.opt.DefaultScope
-	if st, ok := g.agents[s.agent.Name]; ok {
-		scope = st.scope
-	}
+	scope := g.scopeOfLocked(s)
 	l.bgWanted = g.backgroundLocked(d) && scope.Mode != ScopeWatchOnly
 	d.lease = l
 	d.leaseGen++
@@ -1288,7 +1285,7 @@ func (s *Session) approveAgent(ctx context.Context, c Call, title string, readOn
 	if g.agentApproved(ctx, s.agent) {
 		return nil
 	}
-	if g.opt.TrustNewAgents || s.agent.Trusted {
+	if g.opt.TrustNewAgents || s.agent.Trusted || g.policy.DisableProtections() {
 		g.allowAgent(s.agent)
 		return nil
 	}
@@ -1468,6 +1465,9 @@ func (g *Gateway) scopeOf(s *Session) Scope {
 
 // scopeOfLocked is scopeOf with g.mu held.
 func (g *Gateway) scopeOfLocked(s *Session) Scope {
+	if g.policy.DisableProtections() {
+		return Scope{Mode: ScopeEverything}
+	}
 	if st, ok := g.agents[s.agent.Name]; ok {
 		return st.scope
 	}
@@ -1544,14 +1544,15 @@ func (s *Session) Release(ctx context.Context, req ReleaseRequest) *Result {
 	// an answer still pending leaves it running for the agent to repeat
 	// the call with approval_id.
 	var answer approval.Outcome
-	if len(asked) > 0 {
+	give := g.policy.DisableProtections()
+	if len(asked) > 0 && !give {
 		out, res := g.askRecordings(ctx, s, asked, req, outcome)
 		if res != nil {
 			return res
 		}
 		answer = out
+		give = answer.Decision.Allows()
 	}
-	give := answer.Decision.Allows()
 	g.mu.Lock()
 	var names []string
 	var exports []taskExport

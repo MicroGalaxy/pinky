@@ -161,7 +161,7 @@ func (s *Session) Logs(ctx context.Context, req LogsRequest) *Result {
 	switch {
 	case scope.Mode == ScopeApps && !appListed(sa, scope.Apps):
 		return refuse(errResult(ErrScopeDenied, "%s is outside this agent's scope.", label))
-	case len(taskApps) > 0 && !appListed(sa, taskApps):
+	case !g.policy.DisableProtections() && len(taskApps) > 0 && !appListed(sa, taskApps):
 		return refuse(errResult(ErrScopeDenied, "%s is not in this task's app list (%s).", label, strings.Join(taskApps, ", ")))
 	}
 	if rule, refused := g.logsRefused(orig); refused {
@@ -204,10 +204,16 @@ func (s *Session) Logs(ctx context.Context, req LogsRequest) *Result {
 // logsRefused says whether an app's logs never reach agents (see
 // policy.LogsRefused), adding the phone's system apps and Pinky's own.
 func (g *Gateway) logsRefused(app driver.App) (string, bool) {
+	if pinkyApp(app.ID) {
+		return policy.RulePinkyApps, true
+	}
+	if g.policy.DisableProtections() {
+		return "", false
+	}
 	if rule, refused := g.policy.LogsRefused(screen.App{ID: app.ID, Name: app.Name}); refused {
 		return rule, true
 	}
-	if app.System || pinkyApp(app.ID) {
+	if app.System {
 		return policy.RuleAppLogs, true
 	}
 	return "", false
@@ -225,6 +231,9 @@ func pinkyApp(id string) bool {
 // they allowed it for the task, or always allow it for the agent on this
 // phone (standing.go). It returns nil once allowed.
 func (g *Gateway) askForLogs(ctx context.Context, l *lease, c Call, app driver.App, label, args string) *Result {
+	if g.policy.DisableProtections() {
+		return nil
+	}
 	g.mu.Lock()
 	granted := l.logsGranted[app.ID]
 	g.mu.Unlock()

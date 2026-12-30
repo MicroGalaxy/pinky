@@ -194,3 +194,131 @@ func TestPhoneCredentialsWithoutAsking(t *testing.T) {
 		t.Fatalf("off again: %+v", v)
 	}
 }
+
+func TestDisableProtections(t *testing.T) {
+	dir := t.TempDir()
+	rules, apps := filepath.Join(dir, "rules.yaml"), filepath.Join(dir, "apps.yaml")
+	e, err := Load(rules, apps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SetPreset(PresetEvery); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.SetReadOnly("", true); err != nil {
+		t.Fatal(err)
+	}
+	shop := screen.App{ID: "com.example.shop", Name: "Shop"}
+	bank := screen.App{ID: "com.chase.sig.android", Name: "Chase"}
+	pwMgr := screen.App{ID: "com.agilebits.onepassword", Name: "1Password"}
+	pinky := screen.App{ID: "app.pinky.companion", Name: "Pinky"}
+	runner := screen.App{ID: "pinky.abcd123456.WebDriverAgentRunner.xctrunner", Name: "Pinky Helper"}
+	if err := e.SetAppBlocked(shop, true); err != nil {
+		t.Fatal(err)
+	}
+
+	if e.DisableProtections() {
+		t.Fatal("on by default")
+	}
+	if err := e.SetDisableProtections(true); err != nil {
+		t.Fatal(err)
+	}
+	if !e.DisableProtections() || !e.CredentialTypingAllowed(false) || !e.CredentialTypingAllowed(true) {
+		t.Fatal("DisableProtections did not take effect")
+	}
+	if e.ReadOnly("") || !e.FileReadOnly() {
+		t.Fatalf("ReadOnly=%v FileReadOnly=%v, want false and true", e.ReadOnly(""), e.FileReadOnly())
+	}
+
+	// Blocked apps (finance, password manager, person-blocked) are unblocked at runtime,
+	// while BlockedApps still lists the configured entries for Settings.
+	for _, a := range []screen.App{shop, bank, pwMgr} {
+		if rule, blocked := e.Blocked(a); blocked {
+			t.Fatalf("Blocked(%v) = (%q, true) with DisableProtections on", a, rule)
+		}
+		if rule, refused := e.LogsRefused(a); refused {
+			t.Fatalf("LogsRefused(%v) = (%q, true) with DisableProtections on", a, rule)
+		}
+	}
+	if got := e.BlockedApps([]screen.App{shop, bank}); len(got) < 2 {
+		t.Fatalf("BlockedApps should still report configured blocks for Settings, got %+v", got)
+	}
+
+	// Presets, payment asks, read-only, scope/task limits, password typing, and app changes are all allowed.
+	pay := Input{
+		Op: OpTap, App: bank, ReadOnly: true, Scoped: true, ScopeApps: []string{"com.other"},
+		TaskApps: []string{"com.other"},
+		Target:   &screen.Element{Role: screen.RoleButton, Label: "Pay $99"},
+	}
+	if v := e.Evaluate(pay); v.Decision != Allow {
+		t.Fatalf("payment/scoped/read-only action not allowed: %+v", v)
+	}
+	cred := Input{
+		Op: OpType, App: pwMgr, Text: "hunter2",
+		Target: &screen.Element{Role: screen.RoleInput, Label: "Master Password", States: []string{screen.StatePassword}},
+	}
+	if v := e.Evaluate(cred); v.Decision != Allow {
+		t.Fatalf("credential typing not allowed: %+v", v)
+	}
+	if v := e.Evaluate(Input{Op: OpUninstall, Launch: bank}); v.Decision != Allow {
+		t.Fatalf("uninstall finance app not allowed: %+v", v)
+	}
+
+	// One-time codes in screens and events are no longer masked, and finance notifications are not dropped.
+	scr := &screen.Screen{App: shop, Elements: []screen.Element{{Role: screen.RoleText, Label: "Your verification code is 482913"}}}
+	if n := e.MaskScreen(scr); n != 0 || scr.Elements[0].Label != "Your verification code is 482913" {
+		t.Fatalf("MaskScreen masked while protections disabled: n=%d label=%q", n, scr.Elements[0].Label)
+	}
+	evs := e.FilterEvents([]screen.Event{
+		{Kind: screen.EventNotification, App: bank.ID, Text: "Chase: verification code 482913"},
+		{Kind: screen.EventNotification, App: pinky.ID, Text: "Pinky approval"},
+	})
+	if len(evs) != 1 || evs[0].Text != "Chase: verification code 482913" {
+		t.Fatalf("FilterEvents = %+v, want unmasked Chase notification and filtered Pinky notification", evs)
+	}
+
+	// Anti-brick safeguards remain enforced: Pinky's own apps and the phone's system lock-screen passcode.
+	if rule, blocked := e.Blocked(pinky); !blocked || rule != RulePinkyApps {
+		t.Fatalf("Pinky screen not blocked: (%q, %v)", rule, blocked)
+	}
+	if v := e.Evaluate(Input{Op: OpTap, App: pinky, Target: &screen.Element{Label: "Allow"}}); v.Decision != Deny || v.Rule != RulePinkyApps {
+		t.Fatalf("Pinky screen action should stay denied: %+v", v)
+	}
+	for _, pa := range []screen.App{pinky, runner} {
+		if v := e.Evaluate(Input{Op: OpUninstall, Launch: pa}); v.Decision != Deny || v.Rule != RulePinkyApps {
+			t.Fatalf("Pinky app uninstall should stay denied for %v: %+v", pa, v)
+		}
+		if rule, refused := e.LogsRefused(pa); !refused || rule != RulePinkyApps {
+			t.Fatalf("Pinky app logs should stay refused for %v: (%q, %v)", pa, rule, refused)
+		}
+	}
+	lock := Input{
+		Op: OpType, App: shop, Text: "123456",
+		Screen: &screen.Screen{App: shop, Locked: true},
+		Target: &screen.Element{Role: screen.RoleInput, Label: "Passcode", States: []string{screen.StatePassword}},
+	}
+	if v := e.Evaluate(lock); v.Decision != Deny || v.Rule != RuleCredentials {
+		t.Fatalf("real-phone lock-screen passcode should stay denied: %+v", v)
+	}
+
+	// Turning DisableProtections back off immediately restores saved rules, presets, read-only and app blocks.
+	e2, err := Load(rules, apps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !e2.DisableProtections() {
+		t.Fatal("DisableProtections lost after reload")
+	}
+	if err := e2.SetDisableProtections(false); err != nil {
+		t.Fatal(err)
+	}
+	if !e2.ReadOnly("") {
+		t.Fatal("saved ReadOnly was not restored")
+	}
+	if _, blocked := e2.Blocked(shop); !blocked {
+		t.Fatal("saved BlockedApp was not restored")
+	}
+	if _, blocked := e2.Blocked(bank); !blocked {
+		t.Fatal("bundled finance block was not restored")
+	}
+}

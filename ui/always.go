@@ -116,7 +116,7 @@ func (a *app) alwaysAllowed(c *mg.Context) {
 		st.load(a, k)
 	}
 	c.After(5 * time.Second)
-	mg.Column(c).Gap(10).Label(locales.SettingsSafetyAlways()).Children(func() {
+	a.safetyOff(c, "").Gap(10).Label(locales.SettingsSafetyAlways()).Children(func() {
 		settingsHeading(c, locales.SettingsSafetyAlways(), locales.SettingsSafetyAlwaysIntro())
 		if a.settings.Preset == presetEvery && len(st.list) > 0 {
 			mg.Text(c, locales.SettingsSafetyAlwaysEvery()).FontSize(fsSmall).LineHeight(1.4).TextColor(p.amber)

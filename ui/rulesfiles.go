@@ -103,6 +103,7 @@ func (a *app) watchGatewaySettings(c *mg.Context) {
 // replaced.
 func (a *app) takeGatewaySettings(g Settings) {
 	for _, s := range []*Settings{&a.settings, &a.reported} {
+		s.DisableProtections = g.DisableProtections
 		s.Preset, s.HideCodes, s.VirtualCredentials, s.PhoneCredentials, s.ReadOnly = g.Preset, g.HideCodes, g.VirtualCredentials, g.PhoneCredentials, g.ReadOnly
 		s.PhoneCredentialsWithoutAsking, s.UnlockAfterRestart, s.AllowUnattended = g.PhoneCredentialsWithoutAsking, g.UnlockAfterRestart, g.AllowUnattended
 		s.BlockedApps = append([]BlockedApp(nil), g.BlockedApps...)
@@ -125,6 +126,16 @@ func (a *app) fileBroken(file string) bool {
 func (a *app) offWhile(c *mg.Context, file string) mg.Element {
 	col := mg.Column(c)
 	if a.fileBroken(file) {
+		col.Disabled(true).Opacity(0.5)
+	}
+	return col
+}
+
+// safetyOff dims a safety policy control while its rules file cannot be used
+// or while DisableProtections bypasses all safety policies.
+func (a *app) safetyOff(c *mg.Context, file string) mg.Element {
+	col := mg.Column(c)
+	if (file != "" && a.fileBroken(file)) || a.settings.DisableProtections {
 		col.Disabled(true).Opacity(0.5)
 	}
 	return col

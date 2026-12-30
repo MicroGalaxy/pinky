@@ -45,6 +45,11 @@
 # applies with preset 3.
 # Settings > Safety lists them and takes them back.
 
+# Turn off all safety protections: bypass presets, rules, blocked apps,
+# read-only mode, scope limits and code masking, keeping only Pinky's own
+# apps and the phone's lock-screen passcode protected.
+disable_protections: false
+
 preset: 2
 
 # Read-only mode: the agent may observe, launch apps, tap, scroll and type into

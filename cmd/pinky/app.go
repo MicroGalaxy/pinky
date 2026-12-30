@@ -354,6 +354,7 @@ func saveSettings(path string, s ui.Settings) error {
 // apps.yaml, which are the source of truth for it. A file without a preset
 // shows none of the three.
 func gatewaySettings(s *ui.Settings, rg *runningGateway) {
+	s.DisableProtections = rg.Policy.DisableProtections()
 	if p := rg.Policy.Preset(); p >= policy.PresetNone && p <= policy.PresetEvery {
 		s.Preset = int(p)
 	}
@@ -363,7 +364,7 @@ func gatewaySettings(s *ui.Settings, rg *runningGateway) {
 	s.PhoneCredentialsWithoutAsking = rg.Policy.PhoneCredentialsWithoutAsking()
 	s.UnlockAfterRestart = rg.Policy.UnlockAfterRestart()
 	s.AllowUnattended = rg.Policy.AllowUnattended()
-	s.ReadOnly = rg.Policy.ReadOnly("")
+	s.ReadOnly = rg.Policy.FileReadOnly()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	s.BlockedApps = nil
@@ -595,6 +596,10 @@ func applySettings(rg *runningGateway, old, s ui.Settings, log *slog.Logger) {
 	if rg.Mirror != nil && (s.WebMirror && s.WebApprovals) != (old.WebMirror && old.WebApprovals) {
 		// Off, with the switch or the mirror, forgets every phone added.
 		rg.Mirror.Approvals.Set(s.WebMirror && s.WebApprovals)
+	}
+	if s.DisableProtections != old.DisableProtections {
+		warn("disable protections", rg.Policy.SetDisableProtections(s.DisableProtections))
+		rg.G.PolicyChanged()
 	}
 	if s.Preset != old.Preset && s.Preset >= int(policy.PresetCommits) && s.Preset <= int(policy.PresetEvery) {
 		warn("preset", rg.Policy.SetPreset(policy.Preset(s.Preset)))

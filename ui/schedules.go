@@ -107,7 +107,7 @@ func (h schedHost) Check(s schedule.Schedule) string {
 	on, allow, bgOn := false, false, false
 	if !a.onMain(a.ctx, func() {
 		on = a.settings.AskPinky
-		allow = a.settings.AllowUnattended
+		allow = a.settings.AllowUnattended || a.settings.DisableProtections
 		bgOn = a.bg.on[s.Device]
 	}) {
 		return schedule.SkipBusy
@@ -149,7 +149,7 @@ func (h schedHost) Run(ctx context.Context, s schedule.Schedule, r schedule.Run)
 	allow := false
 	if !a.onMain(ctx, func() {
 		cfg = a.settings.PilotConfig()
-		allow = a.settings.AllowUnattended
+		allow = a.settings.AllowUnattended || a.settings.DisableProtections
 	}) {
 		r.End = string(pilot.Stopped)
 		return r
