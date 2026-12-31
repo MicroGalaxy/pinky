@@ -352,6 +352,35 @@ func (g *Gateway) dropWindowLocked(id string) {
 	delete(g.pinRefused, id)
 }
 
+// windowPIN returns the saved PIN of d's open unlock window, when one is
+// active now, so an explicit Unlock from the client does not ask the person
+// to confirm again with Touch ID.
+func (g *Gateway) windowPIN(d *device) (string, bool) {
+	if d == nil {
+		return "", false
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	w := g.windows[d.id]
+	if w == nil {
+		return "", false
+	}
+	if w.dev == nil {
+		w.dev = d
+	}
+	if w.dev != d {
+		return "", false
+	}
+	if !time.Now().Before(w.until) {
+		g.endWindowLocked(d.id, "it ran out")
+		return "", false
+	}
+	if len(w.pin) == 0 {
+		return "", false
+	}
+	return string(w.pin), true
+}
+
 // windowForLocked returns the unlock window that may unlock the lease's
 // phone now, or nil. approvalID is the approval the call holds, if any: an
 // approval that waits for the person on the phone keeps it locked, the

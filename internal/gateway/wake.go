@@ -66,10 +66,11 @@ const (
 // repeated failures.
 var ErrWrongPIN = errors.New("the phone is still locked after entering the saved PIN; check the PIN in Settings and unlock on the phone")
 
-// Unlock implements API: it enters the phone's saved PIN, which
-// Options.PIN hands out after the person confirms on the computer. It
-// never retries. A lock screen that asks for nothing (openlock.go) is
-// opened without the PIN, and without confirming.
+// Unlock implements API: it enters the phone's saved PIN, using an open
+// unlock window's PIN without asking again when one is active, or asking
+// Options.PIN after the person confirms on the computer. It never retries.
+// A lock screen that asks for nothing (openlock.go) is opened without the
+// PIN, and without confirming.
 func (g *Gateway) Unlock(deviceID string) error {
 	d, err := g.device(deviceID)
 	if err != nil {
@@ -87,9 +88,14 @@ func (g *Gateway) Unlock(deviceID string) error {
 	var pin string
 	switch {
 	case open:
-	case g.opt.PIN == nil:
-		return ErrNoUnlock
 	default:
+		var hasWindow bool
+		if pin, hasWindow = g.windowPIN(d); hasWindow {
+			break
+		}
+		if g.opt.PIN == nil {
+			return ErrNoUnlock
+		}
 		pctx, pcancel := context.WithTimeout(g.ctx, unlockPINTimeout)
 		pin, err = g.opt.PIN(pctx, deviceID)
 		pcancel()

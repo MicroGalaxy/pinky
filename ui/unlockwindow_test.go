@@ -722,3 +722,32 @@ func textWidth(t *testing.T, lang, words string) float32 {
 	mt.Frame()
 	return w
 }
+
+func TestUnlockButtonDropsTouchIDWhileWindowOpen(t *testing.T) {
+	ta := newWindowApp(t)
+	ta.selectPhone(uwPhone)
+	ta.api.SetLocked(uwPhone, true)
+	ta.sync()
+
+	confirm, keep := unlockWords()
+	tt := mg.NewTester(ta.view, 1280, 820)
+	tt.Frame()
+	if !hasText(tt, confirm) {
+		t.Fatalf("without window, expected %q on lock card: %q", confirm, tt.Texts())
+	}
+
+	ta.openWindowNow(t, 4*time.Hour)
+	ta.api.SetLocked(uwPhone, true)
+	ta.sync()
+	tt.Frame()
+	if hasText(tt, confirm) || hasText(tt, keep) {
+		t.Fatalf("with open window, lock card still asks for Touch ID (%q / %q): %q", confirm, keep, tt.Texts())
+	}
+	if !slices.Contains(tt.Texts(), locales.UnlockOpen()) {
+		t.Fatalf("with open window, expected plain %q button: %q", locales.UnlockOpen(), tt.Texts())
+	}
+	if err := tt.Click(locales.UnlockOpen()); err != nil {
+		t.Fatal(err)
+	}
+	ta.waitFor(t, "unlocked without asking again", func() bool { return !ta.pin.unlocking[uwPhone] && !ta.isLocked(*ta.device(uwPhone)) })
+}

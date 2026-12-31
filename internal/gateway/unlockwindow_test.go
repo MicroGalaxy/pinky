@@ -484,14 +484,16 @@ func TestUnlockWindowWrongPIN(t *testing.T) {
 
 // The manual unlock's wrong PIN ends the window too: it holds the same PIN.
 func TestUnlockWindowEndsWithAWrongManualUnlock(t *testing.T) {
-	g, x := windowGateway(t, fakePIN, func(o *Options) {
-		o.PIN = func(context.Context, string) (string, error) { return "fake-0000", nil }
-	})
+	g, x := windowGateway(t, fakePIN)
 	connect(t, g, "Lunch")
 	if err := g.OpenUnlockWindow("pixel", time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	pin := windowPIN(g, "pixel")
+	// Change the phone's PIN so the open window's saved PIN is now wrong.
+	x.mu.Lock()
+	x.pin = "fake-0000"
+	x.mu.Unlock()
 	lockPhone(t, g, x)
 	if err := g.Unlock("pixel"); !errors.Is(err, ErrWrongPIN) {
 		t.Fatalf("unlock: %v", err)
@@ -1107,5 +1109,60 @@ func TestUnlockWindowPersistsAcrossGatewayRestart(t *testing.T) {
 	waitUntil(t, "third phone online", func() bool { d := g3.Devices(); return len(d) == 1 && d[0].Status != DeviceOffline })
 	if !unlockUntil(g3).IsZero() {
 		t.Fatalf("ended window came back after restart: %v", unlockUntil(g3))
+	}
+}
+
+func TestManualUnlockUsesOpenWindowWithoutPromptingAgain(t *testing.T) {
+	x := newExtraDev("pixel", "Pixel 9")
+	x.pin = fakePIN
+	pinPrompts := 0
+	windowPrompts := 0
+	g, err := New(Options{
+		Providers:     []driver.Provider{extraProvider{demo.NewProvider(driver.Android, x.Device), x}},
+		NoScreenshots: true,
+		DiscoverEvery: 20 * time.Millisecond,
+		PIN: func(context.Context, string) (string, error) {
+			pinPrompts++
+			return fakePIN, nil
+		},
+		UnlockWindowPIN: func(context.Context, string, time.Duration) (string, error) {
+			windowPrompts++
+			return fakePIN, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer g.Close()
+	waitUntil(t, "phone online", func() bool { d := g.Devices(); return len(d) == 1 && d[0].Status != DeviceOffline })
+
+	if err := g.OpenUnlockWindow("pixel", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if windowPrompts != 1 {
+		t.Fatalf("windowPrompts = %d, want 1", windowPrompts)
+	}
+
+	x.SetLocked(true)
+	if err := g.Unlock("pixel"); err != nil {
+		t.Fatalf("Unlock with open window: %v", err)
+	}
+	if pinPrompts != 0 {
+		t.Fatalf("Options.PIN was called %d times while unlock window was open; want 0", pinPrompts)
+	}
+	if locked, err := x.Locked(context.Background()); err != nil || locked {
+		t.Fatalf("phone stayed locked after Unlock: locked=%v err=%v", locked, err)
+	}
+
+	// Once the window ends, manual Unlock prompts Options.PIN again.
+	if err := g.EndUnlockWindow("pixel"); err != nil {
+		t.Fatal(err)
+	}
+	x.SetLocked(true)
+	if err := g.Unlock("pixel"); err != nil {
+		t.Fatalf("Unlock after window ended: %v", err)
+	}
+	if pinPrompts != 1 {
+		t.Fatalf("Options.PIN prompts after window ended = %d, want 1", pinPrompts)
 	}
 }

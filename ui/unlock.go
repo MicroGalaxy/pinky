@@ -112,6 +112,14 @@ func (a *app) lockOpen(id string) bool {
 	return d != nil && d.LockOpen
 }
 
+// noConfirmUnlock reports whether unlocking the phone from here needs no
+// Touch ID or keyring confirmation: its lock screen asks for nothing, or an
+// open unlock window already authorized using its saved PIN.
+func (a *app) noConfirmUnlock(id string) bool {
+	d := a.device(id)
+	return d != nil && (d.LockOpen || windowOn(*d))
+}
+
 // refusedPIN reports whether the phone refused its saved PIN, which says
 // nothing about a lock screen that asks for none.
 func (a *app) refusedPIN(id string) bool { return a.pin.wrong[id] && !a.lockOpen(id) }
@@ -181,12 +189,12 @@ func unlockError(err error, name string) string {
 	return locales.UnlockErrOther(name, err.Error())
 }
 
-// unlockButton is the Unlock with Touch ID button, or Unlock for a lock
-// that asks for no PIN, which says when it is at work.
+// unlockButton is the Unlock with Touch ID button, or plain Unlock when
+// the lock asks for no PIN or an open unlock window already authorized it.
 func (a *app) unlockButton(c *mg.Context, id string) mg.Element {
 	label, _ := unlockWords()
 	icon := unlockIcon()
-	if a.lockOpen(id) {
+	if a.noConfirmUnlock(id) {
 		label, icon = locales.UnlockOpen(), icUnlock
 	}
 	busy := a.pin.unlocking[id]
@@ -228,7 +236,7 @@ func (a *app) unlockControls(c *mg.Context, n gateway.NeedView) {
 		a.unlockButton(c, n.DeviceID).Margin(12, 0, 0, 0).FillWidth()
 		_, keep := unlockWords()
 		mg.Text(c, locales.UnlockOrOnPhone()).FontSize(fsSmall).TextColor(p.ink2).TextAlign(mg.Center).Margin(8, 0, 0, 0)
-		if !a.lockOpen(n.DeviceID) {
+		if !a.noConfirmUnlock(n.DeviceID) {
 			mg.Text(c, keep).FontSize(fsCaption).TextColor(p.ink3).TextAlign(mg.Center).Margin(6, 0, 0, 0)
 		}
 		return
@@ -428,7 +436,7 @@ func (a *app) lockCard(c *mg.Context, d gateway.DeviceView) {
 		if canUnlock {
 			mg.Text(c, locales.UnlockFromHere()).FontSize(fsSmall).TextColor(p.ink2).LineHeight(1.4)
 			a.unlockButton(c, id).Margin(4, 0, 0, 0).FillWidth()
-			if !d.LockOpen {
+			if !a.noConfirmUnlock(id) {
 				mg.Text(c, keep).FontSize(fsCaption).TextColor(p.ink3)
 			}
 			return
