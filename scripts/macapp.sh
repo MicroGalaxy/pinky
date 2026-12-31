@@ -27,9 +27,11 @@ ffmpeg=${2:?usage: scripts/macapp.sh <Pinky.app> <ffmpeg prefix> [<disk image>]}
 dmg=${3:-}
 sign=${SIGN:--}
 signflags=""
-if [ "$sign" != "-" ]; then
+case $sign in
+"Developer ID "*)
 	signflags="--options runtime --timestamp"
-fi
+	;;
+esac
 contents=$app/Contents
 frameworks=$contents/Frameworks
 libs="libavutil.61 libswscale.10 libavcodec.63 libavformat.63"
@@ -203,7 +205,9 @@ if diskutil image create from -h >/dev/null 2>&1; then
 else
 	hdiutil_retry convert "$work/rw.dmg" -format ULMO -ov -o "$dmg"
 fi
-if [ "$sign" != "-" ]; then
+case $sign in
+"Developer ID "*)
 	codesign --force --timestamp --sign "$sign" "$dmg"
-fi
+	;;
+esac
 echo "made $dmg again from the finished app"
